@@ -77,6 +77,29 @@ const itemPill = (it) => it.status === 'broken' ? '<span class="pill broken">ห
   : it.available ? '<span class="pill ok">ว่าง พร้อมให้ยืม</span>' : '<span class="pill busy">ถูกจอง/ยืมอยู่</span>';
 const img = (src, cls = '') => src ? `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy">` : `<span class="noimg ${cls}">${ic('items')}</span>`;
 
+// Admin: everything about one booking in a dialog.
+function bookingDetail(b) {
+  if (!b) return;
+  const days = Math.round((new Date(b.end_date + 'T00:00') - new Date(b.start_date + 'T00:00')) / 864e5) + 1;
+  const late = b.status === 'borrowed' && b.end_date < TODAY();
+  const tel = digits(b.phone);
+  const row = (k, v) => `<div class="bd-row"><dt>${k}</dt><dd>${v}</dd></div>`;
+  modal(`การจอง #${b.id}`, `
+    <div class="bd-item">${img(b.item_image, 'bd-thumb')}<div><b>${esc(b.item_code)}</b><div class="sub">${esc(b.item_name)}</div></div></div>
+    <dl class="bd-list">
+      ${row('สถานะ', pill(BK, b.status) + (late ? ' <span class="pill repair">เลยกำหนดคืน</span>' : ''))}
+      ${row('ผู้ยืม', esc(b.borrower_name))}
+      ${row('หน่วยงาน', esc(b.department || '-'))}
+      ${row('เบอร์โทร', tel ? `<a href="tel:${tel}" target="_top">${esc(b.phone)}</a>` : '-')}
+      ${row('เริ่ม', `${fmtD(b.start_date)} ${esc(b.start_time)} น.`)}
+      ${row('คืน', `${fmtD(b.end_date)} ${esc(b.end_time)} น.`)}
+      ${row('ระยะเวลา', days + ' วัน')}
+      ${row('วัตถุประสงค์', esc(b.purpose || '-'))}
+      ${row('จองโดย', b.created_by ? 'Admin: ' + esc(b.created_by) : 'ผู้ยืมจองเอง')}
+      ${row('วันที่ทำรายการ', b.created_at ? `${fmtD(b.created_at)} ${esc(String(b.created_at).slice(11, 16))} น.` : '-')}
+    </dl>`, '<button class="btn ghost" data-close>ปิด</button>');
+}
+
 function modal(title, bodyHtml, footHtml = '') {
   const bg = document.createElement('div');
   bg.className = 'modal-bg';
@@ -263,6 +286,17 @@ function calendarPicker(container, booked, onChange) {
   return { set(s, e2) { start = s; end = e2; if (s) { const d = new Date(s + 'T00:00'); cur = new Date(d.getFullYear(), d.getMonth(), 1); } draw(); } };
 }
 
+// Borrowing rules (from the notice at the CMEC counter), shown in the booking dialog.
+const RULES_HTML = `<div class="rules">
+  <b>ระเบียบยืม-คืนอุปกรณ์และหุ่นสำหรับ Simulator</b>
+  <ol>
+    <li>ก่อนรับหุ่น/อุปกรณ์ ตรวจนับจำนวนและตรวจสภาพของอุปกรณ์ให้เรียบร้อย</li>
+    <li>ในการยืมให้ส่งแบบฟอร์มที่เจ้าหน้าที่ศูนย์แพทย์ฯ ล่วงหน้า 7 วัน ยืมได้ไม่เกิน 2 วัน นับจากวันที่ยืมเป็นวันแรก</li>
+    <li>การคืนหุ่น/อุปกรณ์ ต้องอยู่ในสภาพเรียบร้อย ครบตามจำนวน กรณีชำรุดหรือสูญหาย ผู้ยืมต้องรับผิดชอบและต้องชำระค่าเสียหายตามจริงทั้งหมด</li>
+  </ol>
+  <p class="rules-warn">* หากคืนล่าช้าเกิน 2 วัน จะหักคะแนนประเมินเลื่อนขั้นเงินเดือนตามดุลยพินิจของผู้ประเมิน *</p>
+</div>`;
+
 async function openBooking(item, { onBehalf = false, range } = {}) {
   const booked = await api(`/api/items/${item.id}/bookings`);
   const m = modal(onBehalf ? 'จองหุ่นแทนผู้ยืม' : 'จองล่วงหน้า', `
@@ -281,18 +315,23 @@ async function openBooking(item, { onBehalf = false, range } = {}) {
       <div class="field"><label>วันที่คืน</label><input type="date" id="ed" min="${TODAY()}"></div>
       <div class="field"><label>เวลาคืน</label><input type="time" id="et" value="${range?.endTime || '16:30'}" step="900"></div>
     </div>
-    <div class="field"><label>วัตถุประสงค์ / รายวิชา / สถานที่ใช้</label><textarea id="pp" rows="2" placeholder="เช่น สอน ACLS นักศึกษาแพทย์ปี 4 ห้อง Sim 2"></textarea></div>`,
+    <div class="field"><label>วัตถุประสงค์ / รายวิชา / สถานที่ใช้</label><textarea id="pp" rows="2" placeholder="เช่น สอน ACLS นักศึกษาแพทย์ปี 4 ห้อง Sim 2"></textarea></div>
+    ${RULES_HTML}
+    ${onBehalf ? '' : '<label class="check rules-accept"><input type="checkbox" id="acc"> ข้าพเจ้าได้อ่านและยอมรับระเบียบการยืม-คืนข้างต้น</label>'}`,
     `<button class="btn ghost" data-close>ยกเลิก</button><button class="btn" id="ok">${onBehalf ? 'ยืนยันการจองแทนผู้ใช้' : 'ยืนยันการจอง'}</button>`);
   const cal = calendarPicker($('#cal', m), booked, (s, e) => { $('#sd', m).value = s; $('#ed', m).value = e; });
   const sync = () => cal.set($('#sd', m).value, $('#ed', m).value || $('#sd', m).value);
   $('#sd', m).onchange = sync; $('#ed', m).onchange = sync;
   if (range) { $('#sd', m).value = range.start; $('#ed', m).value = range.end; sync(); }
+  const acc = $('#acc', m);
+  if (acc) { $('#ok', m).disabled = true; acc.onchange = () => { $('#ok', m).disabled = !acc.checked; }; }
   $('#ok', m).onclick = async () => {
+    if (acc && !acc.checked) return;
     const who = readWho(m);
     const body = { item_id: item.id, borrower_name: who.name, department: who.department, phone: who.phone, start_date: $('#sd', m).value, end_date: $('#ed', m).value || $('#sd', m).value, start_time: $('#st', m).value, end_time: $('#et', m).value, purpose: $('#pp', m).value };
     $('#ok', m).disabled = true;
     const ok = await run(() => api(onBehalf ? '/api/admin/bookings' : '/api/bookings', { method: 'POST', body }), onBehalf ? 'จองแทนผู้ยืมเรียบร้อย' : 'จองสำเร็จ');
-    $('#ok', m).disabled = false;
+    $('#ok', m).disabled = acc ? !acc.checked : false;
     if (ok) {
       if (!onBehalf) { saveProfile(who); refreshMe(); }
       m.remove(); route();
@@ -496,7 +535,7 @@ async function pageAdminBookings() {
         <td>${fmtD(b.start_date)} ${b.start_time} – ${fmtD(b.end_date)} ${b.end_time} น.${b.status === 'borrowed' && b.end_date < TODAY() ? '<div><span class="pill repair">เลยกำหนดคืน</span></div>' : ''}</td>
         <td class="sub">${esc(b.purpose || '-')}${b.created_by ? `<div>จองโดย ${esc(b.created_by)}</div>` : ''}</td>
         <td>${pill(BK, b.status)}</td>
-        <td><div class="acts">${{
+        <td><div class="acts"><button class="btn ghost sm" data-detail="${b.id}">รายละเอียด</button>${{
           pending: `<button class="btn success sm" data-s="approved" data-id="${b.id}">อนุมัติ</button><button class="btn ghost sm" data-s="rejected" data-id="${b.id}">ไม่อนุมัติ</button>`,
           approved: `<button class="btn sm" data-s="borrowed" data-id="${b.id}">บันทึกรับของ</button><button class="btn ghost sm" data-s="cancelled" data-id="${b.id}">ยกเลิก</button>`,
           borrowed: `<button class="btn success sm" data-s="returned" data-id="${b.id}">บันทึกคืน</button>`,
@@ -505,6 +544,8 @@ async function pageAdminBookings() {
   view.onclick = async (e) => {
     const t = e.target.closest('[data-t]');
     if (t) { pageAdminBookings.status = t.dataset.t; return route(); }
+    const d = e.target.closest('[data-detail]');
+    if (d) return bookingDetail(rows.find((x) => x.id == d.dataset.detail));
     const s = e.target.closest('[data-s]');
     if (s) { if (await run(() => api(`/api/admin/bookings/${s.dataset.id}`, { method: 'PATCH', body: { status: s.dataset.s } }), 'อัปเดตแล้ว')) { refreshMe(); route(); } }
     if (e.target.closest('#behalf')) {

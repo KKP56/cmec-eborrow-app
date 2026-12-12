@@ -20,6 +20,19 @@ write('appsscript.json', read(path.join(SRC, 'appsscript.json')));
 write('Index.html', read(path.join(SRC, 'Index.html')));
 const extraCss = `
 .brand-mark { display: inline-grid; place-items: center; height: 40px; min-width: 40px; padding: 0 6px; border-radius: 10px; background: var(--blue); color: #fff; font-size: .72rem; font-weight: 700; letter-spacing: .5px; }
+.bd-item { display: flex; gap: 12px; align-items: center; padding-bottom: 12px; margin-bottom: 4px; border-bottom: 1px solid var(--line, #e5eaf2); }
+.bd-thumb { width: 64px; height: 64px; border-radius: 10px; object-fit: contain; background: var(--blue-50); flex: none; display: grid; place-items: center; }
+.bd-list { margin: 0; }
+.bd-row { display: grid; grid-template-columns: 120px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line, #e5eaf2); }
+.bd-row:last-child { border-bottom: 0; }
+.bd-row dt { color: var(--muted); }
+.bd-row dd { margin: 0; overflow-wrap: anywhere; }
+.rules { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: #fff8e6; border: 1px solid #f3d58a; font-size: .9rem; line-height: 1.55; }
+.rules ol { margin: 6px 0 0; padding-left: 20px; }
+.rules li { margin-bottom: 4px; }
+.rules-accept { white-space: normal; display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-weight: 600; cursor: pointer; }
+.rules-accept input { width: 18px; height: 18px; margin-top: 3px; flex: none; }
+.rules-warn { margin: 8px 0 0; color: #b42318; font-weight: 600; }
 `;
 write('Style.html', '<style>\n' + read(path.join(ROOT, 'public', 'css', 'style.css')) + extraCss + '</style>\n');
 write('App.html', '<script>\n' + read(path.join(SRC, 'app.js')) + '\n</script>\n');

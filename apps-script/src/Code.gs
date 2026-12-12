@@ -514,6 +514,22 @@ function setup() {
 }
 
 /**
+ * Forgot the admin password: run from the editor. Gives the account "admin" a new random
+ * password (printed in the execution log) and creates it if it was deleted. Other data is untouched.
+ */
+function resetAdminPassword() {
+  CACHE_ = {};
+  const pw = Utilities.getUuid().replace(/-/g, '').slice(0, 10);
+  const salt = Utilities.getUuid();
+  withLock_(() => {
+    const a = rows_('Admins').filter((x) => String(x.username).toLowerCase() === 'admin')[0];
+    if (a) { a.salt = salt; a.password_hash = hash_(pw, salt); update_('Admins', a); }
+    else insert_('Admins', { username: 'admin', name: 'ผู้ดูแลระบบ CMEC', salt: salt, password_hash: hash_(pw, salt) });
+  });
+  console.log('รีเซ็ตแล้ว — ชื่อผู้ใช้: admin  รหัสผ่านใหม่: ' + pw + '  (เปลี่ยนรหัสหลังเข้าระบบ)');
+}
+
+/**
  * Run after uploading the item photos (files named "<code>-<name>.jpg", e.g. the old pic/ folder)
  * into the image folder. Links photos to existing items by code and creates items that do not exist yet.
  * A file named "Logo.*" becomes the app logo.

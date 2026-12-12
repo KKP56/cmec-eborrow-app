@@ -1,4 +1,4 @@
-# Handoff — CMEC E-Borrow App (บันทึก 8 พ.ย. 2569)
+# Handoff — CMEC E-Borrow App (อัปเดตล่าสุด 12 ธ.ค. 2569)
 
 ## สถานะปัจจุบัน
 - แอปทำงานได้ครบตามแผน: login แยก user/admin, ดูหุ่นว่าง, จองล่วงหน้า (จองแล้วอนุมัติทันที), แจ้งซ่อม, คู่มือ, admin จัดการหุ่น/การจอง/แจ้งซ่อม/ผู้ใช้/สถิติรายเดือน
@@ -21,7 +21,18 @@
 - ลิงก์ใช้งาน: https://script.google.com/macros/s/AKfycbxxcNv4g2z10U_3zJS3UgSo0sMbz8OeLqY4HCBXrbL-L0XsAUaHBZOkC1w7lls7YrI0wQ/exec
 - โปรเจกต์ Apps Script "Mecdical Chonburi" (ผูกกับ Google Sheet ที่เก็บข้อมูล) — Script ID `13VukLylhUSu0dmJu7Cf86TV8ImTqEMZD-jr1T0n_Hle0PuLr9XsQxGP_`
 - อัปเดตโค้ดจากเครื่องใหม่: `npm install` → `node apps-script/build.js --no-data` → สร้าง `apps-script/dist/.clasp.json` = `{"scriptId":"<Script ID>","rootDir":"."}` และ `.claspignore` (SeedData.gs) → `npx.cmd @google/clasp login` → `npx.cmd @google/clasp push --force` → `npx.cmd @google/clasp update-deployment AKfycbxxcNv4g2z10U_3zJS3UgSo0sMbz8OeLqY4HCBXrbL-L0XsAUaHBZOkC1w7lls7YrI0wQ`
-- ค้าง: รัน removeExtraItems (ลบหุ่น M013,M015-M018,M020,N003) ถ้ายังไม่ได้รัน แล้วเอาฟังก์ชันออก; แจ้งเตือนทางอีเมลเมื่อมีการจอง (ยังไม่ได้ทำ); ปิดระบบเดิมบนเครื่อง
+- (12 ธ.ค. 2569) Admin ลบหุ่นเกินในแอปแล้ว 5 ตัว (M013, M015, M018, M020, N003) — M016, M017 ยังอยู่ (116 ตัว); ไม่มีฟังก์ชัน removeExtraItems ในโค้ดแล้ว
+- งาน 12 ธ.ค. 2569 (deployment @6):
+  - `resetAdminPassword` — ลืมรหัส Admin: เปิด Apps Script editor → เลือกฟังก์ชันนี้ → เรียกใช้ → รหัสใหม่อยู่ในบันทึกการดำเนินการ (ไม่ลบข้อมูลอื่น)
+  - หน้าจัดการการจอง: ปุ่ม "รายละเอียด" เปิดหน้าต่างข้อมูลการจองครบ (โทรได้จากเบอร์)
+  - หน้าต่างจอง: กล่องระเบียบยืม-คืน (ตามใบที่เคาน์เตอร์) + ต้องติ๊กยอมรับก่อนกดยืนยัน (ยกเว้น Admin จองแทน)
+  - หมายเหตุ: `build.js` ลบ `dist/.clasp.json`/`.claspignore` ทุกครั้ง ต้องสร้างใหม่ก่อน push; รัน `update-deployment` ใน PowerShell (Git Bash พัง)
+- ค้าง (ทำต่อครั้งหน้า):
+  - ลบหุ่น M016, M017 ในหน้าจัดการหุ่น (ถ้าไม่มีของจริง) → จะเหลือ 114 ตัว
+  - ยกเลิกการจอง #14 (A001, 29–30 พ.ย.) ที่ค้างใน "รอรับของ" และลบการจองทดสอบ
+  - แจ้งเตือนทางอีเมลเมื่อมีการจอง (ยังไม่ได้ทำ — ต้องถามอีเมล Admin)
+  - (ถ้าต้องการ) บังคับ "จองล่วงหน้า 7 วัน / ยืมไม่เกิน 2 วัน" — ตอนนี้แสดงเป็นข้อความเท่านั้น
+  - ปิดระบบเดิมบนเครื่อง (Node + Cloudflare tunnel + Task Scheduler backup)
 - อยู่ใน `apps-script/` (ขั้นตอนติดตั้งใน `apps-script/README.md`) — ผู้ใช้เลือก "ผู้ยืมไม่ต้อง login" ใช้ชื่อ/หน่วยงาน/เบอร์โทร, มีแค่บัญชี Admin
 - `node apps-script/build.js` → `apps-script/dist/` (มี SeedData.gs ข้อมูลส่วนบุคคล, gitignored)
 - ทดสอบ: `node apps-script/test/backend.test.js` (14 ผ่าน) + preview `apps-script-preview` พอร์ต 3100 (Google จำลอง)
