@@ -1,5 +1,12 @@
 # Handoff — CMEC E-Borrow App (อัปเดตล่าสุด 12 ธ.ค. 2569)
 
+## เริ่มงานบนเครื่องอื่น (เช่น คอมที่บ้าน)
+1. ติดตั้ง Git, Node.js 22.5+, Claude Code
+2. `git clone https://github.com/KKP56/cmec-eborrow-app.git` → `cd cmec-eborrow-app` → `npm install` (ล็อกอิน GitHub บัญชี KKP56)
+3. `npx.cmd @google/clasp login` ด้วยบัญชี Google ของโปรเจกต์ (เจ้าของ Apps Script "Mecdical Chonburi")
+4. เปิด Claude Code ในโฟลเดอร์นี้ แล้วพิมพ์ "อ่าน HANDOFF.md แล้วทำต่อ" — ดูงานค้างที่หัวข้อ "ค้าง (ทำต่อครั้งหน้า)"
+- ทุกครั้ง: `git pull` ก่อนเริ่ม, commit + push หลังเสร็จ; อย่าแก้โค้ดใน Apps Script editor บนเว็บ (push ครั้งหน้าจะทับ)
+
 ## สถานะปัจจุบัน
 - แอปทำงานได้ครบตามแผน: login แยก user/admin, ดูหุ่นว่าง, จองล่วงหน้า (จองแล้วอนุมัติทันที), แจ้งซ่อม, คู่มือ, admin จัดการหุ่น/การจอง/แจ้งซ่อม/ผู้ใช้/สถิติรายเดือน
 - Stack: Node.js 22.5+ / Express / `node:sqlite` — รันด้วย `npm start` (พอร์ต 3000, ถ้าไม่ว่างตั้ง `PORT`)
