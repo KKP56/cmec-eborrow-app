@@ -29,7 +29,7 @@
 - โปรเจกต์ Apps Script "Mecdical Chonburi" (ผูกกับ Google Sheet ที่เก็บข้อมูล) — Script ID `13VukLylhUSu0dmJu7Cf86TV8ImTqEMZD-jr1T0n_Hle0PuLr9XsQxGP_`
 - อัปเดตโค้ดจากเครื่องใหม่: `npm install` → `node apps-script/build.js --no-data` → สร้าง `apps-script/dist/.clasp.json` = `{"scriptId":"<Script ID>","rootDir":"."}` และ `.claspignore` (SeedData.gs) → `npx.cmd @google/clasp login` → `npx.cmd @google/clasp push --force` → `npx.cmd @google/clasp update-deployment AKfycbxxcNv4g2z10U_3zJS3UgSo0sMbz8OeLqY4HCBXrbL-L0XsAUaHBZOkC1w7lls7YrI0wQ`
 - (12 ธ.ค. 2569) Admin ลบหุ่นเกินในแอปแล้ว 5 ตัว (M013, M015, M018, M020, N003) — M016, M017 ยังอยู่ (116 ตัว); ไม่มีฟังก์ชัน removeExtraItems ในโค้ดแล้ว
-- (14 ธ.ค. 2569, deployment @7) หน้าต่าง (จอง ฯลฯ) ล็อกพื้นหลังไม่ให้เลื่อนตาม + หัวหน้าต่างไม่ถูกไอคอนปฏิทินบัง
+- (14 ธ.ค. 2569, deployment @8) ลบข้อความตัวอย่างในช่องวัตถุประสงค์; หน้าต่าง (จอง ฯลฯ) ล็อกพื้นหลังไม่ให้เลื่อนตาม + หัวหน้าต่างไม่ถูกไอคอนปฏิทินบัง
 - งาน 12 ธ.ค. 2569 (deployment @6):
   - `resetAdminPassword` — ลืมรหัส Admin: เปิด Apps Script editor → เลือกฟังก์ชันนี้ → เรียกใช้ → รหัสใหม่อยู่ในบันทึกการดำเนินการ (ไม่ลบข้อมูลอื่น)
   - หน้าจัดการการจอง: ปุ่ม "รายละเอียด" เปิดหน้าต่างข้อมูลการจองครบ (โทรได้จากเบอร์)

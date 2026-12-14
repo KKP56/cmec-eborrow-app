@@ -315,7 +315,7 @@ async function openBooking(item, { onBehalf = false, range } = {}) {
       <div class="field"><label>วันที่คืน</label><input type="date" id="ed" min="${TODAY()}"></div>
       <div class="field"><label>เวลาคืน</label><input type="time" id="et" value="${range?.endTime || '16:30'}" step="900"></div>
     </div>
-    <div class="field"><label>วัตถุประสงค์ / รายวิชา / สถานที่ใช้</label><textarea id="pp" rows="2" placeholder="เช่น สอน ACLS นักศึกษาแพทย์ปี 4 ห้อง Sim 2"></textarea></div>
+    <div class="field"><label>วัตถุประสงค์ / รายวิชา / สถานที่ใช้</label><textarea id="pp" rows="2"></textarea></div>
     ${RULES_HTML}
     ${onBehalf ? '' : '<label class="check rules-accept"><input type="checkbox" id="acc"> ข้าพเจ้าได้อ่านและยอมรับระเบียบการยืม-คืนข้างต้น</label>'}`,
     `<button class="btn ghost" data-close>ยกเลิก</button><button class="btn" id="ok">${onBehalf ? 'ยืนยันการจองแทนผู้ใช้' : 'ยืนยันการจอง'}</button>`);
