@@ -28,6 +28,8 @@ const extraCss = `
 .bd-row dt { color: var(--muted); }
 .bd-row dd { margin: 0; overflow-wrap: anywhere; }
 [hidden] { display: none !important; }
+/* dialog field labels: dark and semi-bold, like the "ผู้ยืม" heading */
+.modal label { color: var(--text); font-weight: 600; font-size: .92rem; margin-bottom: 6px; }
 /* dialogs: only the dialog scrolls, the page behind stays put */
 html:has(.modal-bg), body:has(.modal-bg) { overflow: hidden; }
 .modal-bg { overscroll-behavior: contain; }
