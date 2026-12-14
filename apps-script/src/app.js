@@ -166,17 +166,18 @@ const NAV_USER = [
   ['#/guide', ICONS.guide, 'คู่มือการใช้งาน'],
 ];
 const NAV_ADMIN = [
+  ['#/admin/items', ICONS.itemsAdmin, 'จัดการหุ่น'],
   ['#/admin/dashboard', ICONS.dashboard, 'สถิติ'],
   ['#/admin/bookings', ICONS.manage, 'จัดการการจอง', 'pending'],
-  ['#/admin/items', ICONS.itemsAdmin, 'จัดการหุ่น'],
   ['#/admin/reports', ICONS.repair, 'รายการแจ้งซ่อม', 'openReports'],
   ['#/admin/users', ICONS.users, 'บัญชี Admin'],
 ];
 let BADGES = {};
 function renderNav() {
   const link = ([h, i, t, b]) => `<a href="${h}" target="_self" class="${location.hash.startsWith(h) ? 'active' : ''}">${i}<span>${t}</span>${b && BADGES[b] ? ` <span class="badge-n">${BADGES[b]}</span>` : ''}</a>`;
-  $('#nav').innerHTML = '<div class="nav-label">เมนู</div>' + NAV_USER.map(link).join('')
-    + (ME.role === 'admin' ? '<div class="nav-label">ผู้ดูแลระบบ</div>' + NAV_ADMIN.map(link).join('') : '');
+  // admins see their section first, above the borrower menu
+  $('#nav').innerHTML = (ME.role === 'admin' ? '<div class="nav-label">ผู้ดูแลระบบ</div>' + NAV_ADMIN.map(link).join('') : '')
+    + '<div class="nav-label">เมนู</div>' + NAV_USER.map(link).join('');
 }
 async function refreshMe() {
   if (TOKEN) {
