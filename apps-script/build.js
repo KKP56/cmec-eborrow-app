@@ -35,6 +35,15 @@ html:has(.modal-bg), body:has(.modal-bg) { overflow: hidden; }
 .modal-bg { overscroll-behavior: contain; }
 .modal { overscroll-behavior: contain; }
 .modal-head { z-index: 5; }
+.top-list { display: flex; flex-direction: column; gap: 10px; }
+.top-row { display: flex; align-items: center; gap: 10px; }
+.top-rank { width: 22px; text-align: center; font-weight: 700; color: var(--muted); flex: none; }
+.top-thumb { width: 52px; height: 52px; border-radius: 10px; object-fit: contain; background: var(--blue-50); flex: none; display: grid; place-items: center; }
+.top-info { flex: 1; min-width: 0; }
+.top-name { font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top-bar { height: 10px; background: var(--blue-50); border-radius: 6px; margin-top: 6px; overflow: hidden; }
+.top-bar span { display: block; height: 100%; background: #1e5bb8; border-radius: 6px; }
+.top-count { font-weight: 700; color: var(--text); white-space: nowrap; flex: none; }
 .rules { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: #fff8e6; border: 1px solid #f3d58a; font-size: .9rem; line-height: 1.55; }
 .rules ol { margin: 6px 0 0; padding-left: 20px; }
 .rules li { margin-bottom: 4px; }

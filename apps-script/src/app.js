@@ -526,12 +526,12 @@ async function pageAdminDashboard() {
       .map(([i, v, l]) => `<div class="card kpi"><div class="ico">${i}</div><div><div class="v">${v}</div><div class="l">${l}</div></div></div>`).join('')}
     </div>
     <div class="grid two-col">
-      <div class="card"><h2>หุ่นที่ถูกยืมมากที่สุด (Top 10)</h2>${s.top.length ? '<div style="height:340px"><canvas id="c1"></canvas></div>' : `<div class="empty"><div class="big">${ic('dashboard')}</div>ยังไม่มีการยืมในเดือนนี้</div>`}</div>
+      <div class="card"><h2>หุ่นที่ถูกยืมมากที่สุด (Top 10)</h2>${s.top.length ? `<div class="top-list">${s.top.map((t, i) => `<div class="top-row"><span class="top-rank">${i + 1}</span>${img(t.image, 'top-thumb')}<div class="top-info"><div class="top-name"><b>${esc(t.code)}</b> ${esc(t.name)}</div><div class="top-bar"><span style="width:${Math.max(4, Math.round(t.count / s.top[0].count * 100))}%"></span></div></div><span class="top-count">${t.count} ครั้ง</span></div>`).join('')}</div>` : `<div class="empty"><div class="big">${ic('dashboard')}</div>ยังไม่มีการยืมในเดือนนี้</div>`}</div>
       <div class="card"><h2>แยกตามหมวดหมู่</h2>${s.byCategory.length ? '<div style="height:340px"><canvas id="c2"></canvas></div>' : '<div class="empty">—</div>'}</div>
     </div>`;
   $('#mSel').onchange = (e) => { pageAdminDashboard.month = e.target.value; route(); };
   chart1?.destroy(); chart2?.destroy();
-  if (window.Chart && s.top.length) {
+  if (false) { // Top 10 is now an HTML list with photos
     chart1 = new Chart($('#c1'), { type: 'bar', data: { labels: s.top.map((t) => t.code), datasets: [{ data: s.top.map((t) => t.count), backgroundColor: '#1e5bb8', borderRadius: 6 }] },
       options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { title: (c) => s.top[c[0].dataIndex].code + ' ' + s.top[c[0].dataIndex].name } } }, scales: { x: { ticks: { precision: 0 } } } } });
   }

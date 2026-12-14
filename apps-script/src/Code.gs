@@ -471,7 +471,7 @@ function stats_(monthIn) {
   const items = {};
   rows_('Items').forEach((i) => { items[i.id] = i; });
   const usage = rows_('Usage').filter((u) => u.month === month && items[u.item_id]);
-  const top = usage.map((u) => ({ code: items[u.item_id].code, name: items[u.item_id].name, count: u.count }))
+  const top = usage.map((u) => ({ code: items[u.item_id].code, name: items[u.item_id].name, image: items[u.item_id].image || '', count: u.count }))
     .sort((a, b) => b.count - a.count || (a.code < b.code ? -1 : 1)).slice(0, 10);
   const cat = {};
   usage.forEach((u) => { const c = items[u.item_id].category; cat[c] = (cat[c] || 0) + u.count; });
