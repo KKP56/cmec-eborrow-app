@@ -44,6 +44,12 @@ html:has(.modal-bg), body:has(.modal-bg) { overflow: hidden; }
 .top-bar { height: 10px; background: var(--blue-50); border-radius: 6px; margin-top: 6px; overflow: hidden; }
 .top-bar span { display: block; height: 100%; background: #1e5bb8; border-radius: 6px; }
 .top-count { font-weight: 700; color: var(--text); white-space: nowrap; flex: none; }
+/* login page: same split layout as the first (Node) version, shown full screen over the app */
+.login-full { position: fixed; inset: 0; z-index: 90; overflow: auto; background: #fff; }
+.login-full .login-card .field label { color: var(--text); font-weight: 600; }
+.login-full .login-card h1 { margin: 0 0 6px; }
+.login-full .back { display: inline-block; margin-top: 26px; color: #fff; opacity: .85; font-size: .9rem; position: relative; z-index: 1; }
+.login-full .register .field-row { gap: 10px; }
 .rules { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: #fff8e6; border: 1px solid #f3d58a; font-size: .9rem; line-height: 1.55; }
 .rules ol { margin: 6px 0 0; padding-left: 20px; }
 .rules li { margin-bottom: 4px; }

@@ -1,6 +1,6 @@
 /* CMEC E-Borrow App — front-end SPA for Google Apps Script (hash router).
-   Borrowers do not log in: their name / department / phone are kept in this browser (PROFILE)
-   and sent with each booking or report. Only admins log in (token kept in this browser). */
+   Borrowers are members: they sign up, an admin approves them, then they log in to book or report
+   repairs. Admins log in separately. One session token (member or admin) is kept in this browser. */
 const $ = (s, el = document) => el.querySelector(s);
 const view = $('#view');
 let ME = { role: 'guest' };
@@ -11,11 +11,8 @@ const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('eb_' + k) || 'null'); } catch { return null; } },
   set(k, v) { try { v == null ? localStorage.removeItem('eb_' + k) : localStorage.setItem('eb_' + k, JSON.stringify(v)); } catch {} },
 };
-let PROFILE = store.get('profile') || { name: '', department: '', phone: '' };
 let TOKEN = store.get('token') || '';
-const saveProfile = (p) => { PROFILE = { name: (p.name || '').trim(), department: (p.department || '').trim(), phone: (p.phone || '').trim() }; store.set('profile', PROFILE); };
 const digits = (s) => String(s || '').replace(/\D/g, '');
-const hasProfile = () => PROFILE.name && digits(PROFILE.phone).length >= 4;
 
 // ---------- helpers ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -29,7 +26,7 @@ function api(url, opt = {}) {
       .withSuccessHandler((txt) => {
         const d = JSON.parse(txt);
         if (d.ok) return resolve(d.data);
-        if (d.status === 401 && TOKEN && path !== '/api/admin/login') { TOKEN = ''; store.set('token', null); ME = { role: 'guest' }; refreshMe(); }
+        if (d.status === 401 && TOKEN && !/\/login$/.test(path)) { TOKEN = ''; store.set('token', null); ME = { role: 'guest' }; refreshMe(); }
         reject(new Error(d.error || 'เกิดข้อผิดพลาด'));
       })
       .withFailureHandler((e) => reject(new Error('เชื่อมต่อระบบไม่ได้ กรุณาลองใหม่ (' + (e && e.message || e) + ')')))
@@ -59,7 +56,7 @@ const deptSelect = (cur = '') => {
 const readDept = (m) => { const v = $('#wDept', m).value; return v === OTHER_DEPT ? $('#wDeptOther', m).value.trim() : v; };
 
 // Name / department / phone inputs shared by the booking and report forms
-const whoFields = (p = PROFILE, { phoneRequired = true } = {}) => `
+const whoFields = (p = {}, { phoneRequired = true } = {}) => `
   <div class="field-row"><div class="field"><label>ชื่อ-นามสกุล *</label><input id="wName" value="${esc(p.name)}" autocomplete="name"></div>
   <div class="field"><label>หน่วยงาน</label>${deptSelect(p.department)}</div></div>
   <div class="field"><label>เบอร์โทรศัพท์ / เบอร์ภายใน ${phoneRequired ? '* (ใช้ดูและยกเลิกการจองของคุณ)' : ''}</label><input id="wPhone" value="${esc(p.phone)}" inputmode="tel" autocomplete="tel" placeholder="เช่น 0812345678 หรือ 2161"></div>`;
@@ -170,6 +167,7 @@ const NAV_ADMIN = [
   ['#/admin/dashboard', ICONS.dashboard, 'สถิติ'],
   ['#/admin/bookings', ICONS.manage, 'จัดการการจอง', 'pending'],
   ['#/admin/reports', ICONS.repair, 'รายการแจ้งซ่อม', 'openReports'],
+  ['#/admin/members', ICONS.users, 'สมาชิก', 'pendingMembers'],
   ['#/admin/users', ICONS.users, 'บัญชี Admin'],
 ];
 let BADGES = {};
@@ -178,77 +176,152 @@ function renderNav() {
   // admins see their section first, above the borrower menu
   $('#nav').innerHTML = (ME.role === 'admin' ? '<div class="nav-label">ผู้ดูแลระบบ</div>' + NAV_ADMIN.map(link).join('') : '')
     + '<div class="nav-label">เมนู</div>'
-    + NAV_USER.filter(([h]) => !(ME.role === 'admin' && h === '#/report')).map(link).join(''); // admins handle repairs in "รายการแจ้งซ่อม"
+    + NAV_USER.filter(([h]) => !(ME.role === 'admin' && h === '#/report')).map(link).join('') // admins handle repairs in "รายการแจ้งซ่อม"
+    + (ME.role === 'guest' ? link(['#/login', ICONS.user, 'เข้าสู่ระบบ / สมัครสมาชิก']) : '');
 }
 async function refreshMe() {
   if (TOKEN) {
-    try { const r = await api('/api/me'); ME = r.admin || { role: 'guest' }; } catch { ME = { role: 'guest' }; }
-    if (ME.role !== 'admin') { TOKEN = ''; store.set('token', null); }
+    try { const r = await api('/api/me'); ME = r.admin || r.member || { role: 'guest' }; } catch { ME = { role: 'guest' }; }
+    if (ME.role === 'guest') { TOKEN = ''; store.set('token', null); }
   } else ME = { role: 'guest' };
-  if (ME.role === 'admin') { try { const s = await api('/api/admin/stats'); BADGES = { pending: s.pending, openReports: s.openReports }; } catch {} }
-  const isAdmin = ME.role === 'admin';
-  const name = isAdmin ? ME.name : (PROFILE.name || 'ผู้ใช้ทั่วไป');
+  BADGES = {};
+  if (ME.role === 'admin') { try { const s = await api('/api/admin/stats'); BADGES = { pending: s.pending, openReports: s.openReports, pendingMembers: s.pendingMembers }; } catch {} }
+  const isAdmin = ME.role === 'admin', isMember = ME.role === 'member';
+  const name = ME.name || 'ผู้เยี่ยมชม';
   $('#accAvatar').textContent = name.trim().charAt(0) || '?';
   $('#accName').textContent = name;
-  $('#accRole').textContent = isAdmin ? 'ผู้ดูแลระบบ' : 'ผู้ยืม';
-  $('#accMenu').innerHTML = isAdmin ? `
-    <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px">
-      <span class="avatar" style="width:44px;height:44px;font-size:1.1rem">${esc(ME.name.charAt(0))}</span>
-      <div><b>${esc(ME.name)}</b><div style="color:var(--muted);font-size:.82rem">@${esc(ME.username)}</div></div>
-    </div>
+  $('#accRole').textContent = isAdmin ? 'ผู้ดูแลระบบ' : isMember ? 'สมาชิก' : 'ยังไม่เข้าสู่ระบบ';
+  const head = (sub) => `<div style="display:flex;gap:12px;align-items:center;margin-bottom:12px">
+      <span class="avatar" style="width:44px;height:44px;font-size:1.1rem">${esc(name.charAt(0))}</span>
+      <div><b>${esc(name)}</b><div style="color:var(--muted);font-size:.82rem">${sub}</div></div></div>`;
+  $('#accMenu').innerHTML = isAdmin ? `${head('@' + esc(ME.username))}
     <div class="row"><span>สิทธิ์</span><span class="pill info">ผู้ดูแลระบบ</span></div>
     <div style="display:grid;gap:8px;margin-top:12px">
       <button class="btn ghost sm" id="chPw">เปลี่ยนรหัสผ่าน</button>
-      <button class="btn danger sm" id="logout">ออกจากระบบ Admin</button>
-    </div>` : `
-    <div style="margin-bottom:10px"><b>ข้อมูลผู้ยืม</b><div style="color:var(--muted);font-size:.82rem">เก็บไว้ในเบราว์เซอร์นี้ ใช้กรอกให้อัตโนมัติตอนจอง</div></div>
-    <div class="row"><span>ชื่อ</span><span>${esc(PROFILE.name || '-')}</span></div>
-    <div class="row"><span>หน่วยงาน</span><span>${esc(PROFILE.department || '-')}</span></div>
-    <div class="row"><span>เบอร์โทร</span><span>${esc(PROFILE.phone || '-')}</span></div>
+      <button class="btn danger sm" id="logout">ออกจากระบบ</button>
+    </div>` : isMember ? `${head('@' + esc(ME.username))}
+    <div class="row"><span>หน่วยงาน</span><span>${esc(ME.department || '-')}</span></div>
+    <div class="row"><span>เบอร์โทร</span><span>${esc(ME.phone || '-')}</span></div>
     <div style="display:grid;gap:8px;margin-top:12px">
-      <button class="btn ghost sm" id="edProf">แก้ไขข้อมูลผู้ยืม</button>
-      <button class="btn sm" id="admLogin">${ic('shield')} เข้าสู่ระบบ Admin</button>
+      <button class="btn ghost sm" id="edProf">แก้ไขข้อมูลของฉัน</button>
+      <button class="btn ghost sm" id="chPw">เปลี่ยนรหัสผ่าน</button>
+      <button class="btn danger sm" id="logout">ออกจากระบบ</button>
+    </div>` : `
+    <div style="margin-bottom:10px"><b>สมาชิก CMEC E-Borrow</b><div style="color:var(--muted);font-size:.82rem">เข้าสู่ระบบเพื่อจองหุ่นและแจ้งซ่อม</div></div>
+    <div style="display:grid;gap:8px">
+      <button class="btn sm" id="memLogin">${ic('user')} เข้าสู่ระบบสมาชิก</button>
+      <button class="btn ghost sm" id="memReg">สมัครสมาชิก</button>
+      <button class="btn ghost sm" id="admLogin">${ic('shield')} เข้าสู่ระบบ Admin</button>
     </div>`;
-  if (isAdmin) {
+  if (isAdmin || isMember) {
     $('#logout').onclick = async () => {
-      try { await api('/api/admin/logout', { method: 'POST' }); } catch {}
-      TOKEN = ''; store.set('token', null); BADGES = {}; await refreshMe(); location.hash = '#/items';
+      try { await api(isAdmin ? '/api/admin/logout' : '/api/member/logout', { method: 'POST' }); } catch {}
+      TOKEN = ''; store.set('token', null); BADGES = {}; pageLogin.tab = 'member'; await refreshMe(); location.hash = '#/login';
     };
     $('#chPw').onclick = changePassword;
+    if (isMember) $('#edProf').onclick = editProfile;
   } else {
-    $('#edProf').onclick = () => editProfile();
+    $('#memLogin').onclick = () => memberLogin();
+    $('#memReg').onclick = memberRegister;
     $('#admLogin').onclick = adminLogin;
   }
   renderNav();
 }
-function editProfile(after) {
-  const m = modal('ข้อมูลผู้ยืม', `<p style="color:var(--muted);margin-top:0">ใช้กรอกให้อัตโนมัติตอนจองและแจ้งซ่อม และใช้เบอร์โทรค้นหาการจองของคุณ</p>${whoFields()}`,
+function editProfile() {
+  const m = modal('ข้อมูลของฉัน', `<p style="color:var(--muted);margin-top:0">ใช้เป็นข้อมูลผู้ยืมในการจองและแจ้งซ่อม</p>${whoFields(ME)}`,
     '<button class="btn ghost" data-close>ยกเลิก</button><button class="btn" id="sv">บันทึก</button>');
-  $('#sv', m).onclick = () => {
+  $('#sv', m).onclick = async () => {
     const w = readWho(m);
-    if (!w.name || digits(w.phone).length < 4) return toast('กรุณากรอกชื่อและเบอร์โทรศัพท์ / เบอร์ภายใน', 'err');
-    saveProfile(w); m.remove(); refreshMe(); toast('บันทึกแล้ว', 'ok'); if (after) after(); else route();
+    if (await run(async () => { await api('/api/member/profile', { method: 'PUT', body: w }); }, 'บันทึกแล้ว')) { m.remove(); await refreshMe(); route(); }
   };
 }
-function adminLogin() {
-  const m = modal('เข้าสู่ระบบ Admin', `<form id="lf">
-    <div class="field"><label>ชื่อผู้ใช้</label><input id="lu" autocomplete="username"></div>
-    <div class="field"><label>รหัสผ่าน</label><input id="lp" type="password" autocomplete="current-password"></div>
-    <button type="submit" style="display:none"></button></form>`,
-    '<button class="btn ghost" data-close>ยกเลิก</button><button class="btn" id="go">เข้าสู่ระบบ</button>');
-  const go = async () => {
-    $('#go', m).disabled = true;
-    const ok = await run(async () => {
-      const r = await api('/api/admin/login', { method: 'POST', body: { username: $('#lu', m).value, password: $('#lp', m).value } });
-      TOKEN = r.token; store.set('token', TOKEN);
-    }, 'เข้าสู่ระบบแล้ว');
-    $('#go', m).disabled = false;
-    if (ok) { m.remove(); await refreshMe(); location.hash = '#/admin/dashboard'; route(); }
-  };
-  $('#go', m).onclick = go;
-  $('#lf', m).onsubmit = (e) => { e.preventDefault(); go(); };
-  setTimeout(() => $('#lu', m).focus(), 50);
+// ---------- Login page (#/login): member login, sign-up and admin login ----------
+let AFTER_LOGIN = null;   // what to do once a member logs in (e.g. reopen the booking they started)
+function goLogin(tab = 'member', after = null) {
+  AFTER_LOGIN = after; pageLogin.tab = tab;
+  document.querySelectorAll('.modal-bg').forEach((m) => m.remove());
+  if (location.hash === '#/login') route(); else location.hash = '#/login';
 }
+const memberLogin = (after) => goLogin('member', after);
+const memberRegister = () => goLogin('register');
+const adminLogin = () => goLogin('admin');
+function pageLogin() {
+  if (ME.role !== 'guest') { location.hash = ME.role === 'admin' ? '#/admin/dashboard' : '#/items'; return; }
+  const tab = pageLogin.tab || 'member';
+  const logoSrc = $('.brand img') ? $('.brand img').src : '';
+  const sw = (k, text, link) => `<div class="switch">${text} <a href="#" data-tab="${k}" target="_self">${link}</a></div>`;
+  const loginForm = (who) => `<form class="login-card${who === 'admin' ? ' admin' : ''}" id="lf">
+      <span class="role-tag">${who === 'admin' ? 'สำหรับผู้ดูแลระบบ' : 'สำหรับผู้ใช้งาน'}</span>
+      <h1>${who === 'admin' ? 'เข้าสู่ระบบ Admin' : 'เข้าสู่ระบบ'}</h1>
+      <p style="color:var(--muted);margin-top:0">${who === 'admin' ? 'สำหรับเจ้าหน้าที่ศูนย์ CMEC' : 'กรอกชื่อผู้ใช้และรหัสผ่านของบัญชีสมาชิก'}</p>
+      <div class="field"><label for="lu">ชื่อผู้ใช้</label><input id="lu" autocomplete="username" autocapitalize="none"></div>
+      <div class="field"><label for="lp">รหัสผ่าน</label><input id="lp" type="password" autocomplete="current-password"></div>
+      <button class="btn block login-go" type="submit" style="margin-top:6px">เข้าสู่ระบบ</button>
+      ${who === 'admin' ? sw('member', 'เป็นผู้ใช้งานทั่วไป?', 'เข้าสู่ระบบสมาชิก')
+        : sw('register', 'ยังไม่มีบัญชี?', 'สมัครสมาชิก') + sw('admin', 'เป็นผู้ดูแลระบบ?', 'เข้าสู่ระบบ Admin')}
+    </form>`;
+  const regForm = `<form class="login-card register" id="rf">
+      <span class="role-tag">สมาชิกใหม่</span>
+      <h1>สมัครสมาชิก</h1>
+      <p style="color:var(--muted);margin-top:0">สมัครแล้วรอ Admin ศูนย์ CMEC อนุมัติ จึงจะเข้าสู่ระบบและจองหุ่นได้</p>
+      ${whoFields({ name: '', department: '', phone: '' })}
+      <div class="field"><label for="ru">ชื่อผู้ใช้ * (a-z, 0-9)</label><input id="ru" autocomplete="username" autocapitalize="none" placeholder="เช่น somchai.j"></div>
+      <div class="field-row"><div class="field"><label for="rp">รหัสผ่าน * (6 ตัวขึ้นไป)</label><input id="rp" type="password" autocomplete="new-password"></div>
+      <div class="field"><label for="rp2">ยืนยันรหัสผ่าน *</label><input id="rp2" type="password" autocomplete="new-password"></div></div>
+      <button class="btn block login-go" type="submit" style="margin-top:6px">สมัครสมาชิก</button>
+      ${sw('member', 'มีบัญชีแล้ว?', 'เข้าสู่ระบบ')}
+    </form>`;
+  view.innerHTML = `<div class="login-page login-full">
+      <section class="login-hero${tab === 'admin' ? ' admin-hero' : ''}">
+        ${logoSrc ? `<img class="logo-lg" src="${esc(logoSrc)}" alt="CMEC logo">` : ''}
+        <h1>CMEC E-Borrow App</h1>
+        <p>ระบบยืม-คืนหุ่นและอุปกรณ์ simulation สำหรับบุคลากรโรงพยาบาลและศูนย์แพทย์</p>
+        <a class="back" href="#/items" target="_self">← ดูรายการหุ่นโดยไม่เข้าสู่ระบบ</a>
+      </section>
+      <section class="login-box">${tab === 'register' ? regForm : loginForm(tab)}</section>
+    </div>`;
+  view.onclick = (e) => { const t = e.target.closest('[data-tab]'); if (t) { e.preventDefault(); pageLogin.tab = t.dataset.tab; route(); } };
+  if (tab === 'register') {
+    $('#rf').onsubmit = async (e) => {
+      e.preventDefault();
+      if ($('#rp').value !== $('#rp2').value) return toast('รหัสผ่านทั้งสองช่องไม่ตรงกัน', 'err');
+      const body = { ...readWho($('#rf')), username: $('#ru').value, password: $('#rp').value };
+      const btn = $('#rf .login-go'); btn.disabled = true;
+      const ok = await run(() => api('/api/member/register', { method: 'POST', body }));
+      btn.disabled = false;
+      if (ok) {
+        pageLogin.tab = 'member'; route();
+        modal('สมัครสมาชิกแล้ว', `<p>ส่งคำขอสมัครของ <b>${esc(body.name)}</b> (@${esc(body.username.toLowerCase())}) แล้ว</p>
+          <p style="color:var(--muted)">กรุณารอ Admin ศูนย์ CMEC อนุมัติ แล้วเข้าสู่ระบบด้วยชื่อผู้ใช้และรหัสผ่านที่ตั้งไว้</p>`, '<button class="btn" data-close>ตกลง</button>');
+      }
+    };
+  } else {
+    $('#lf').onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = $('#lf .login-go'); btn.disabled = true;
+      const ok = await run(async () => {
+        const r = await api(tab === 'admin' ? '/api/admin/login' : '/api/member/login', { method: 'POST', body: { username: $('#lu').value, password: $('#lp').value } });
+        TOKEN = r.token; store.set('token', TOKEN);
+      }, 'เข้าสู่ระบบแล้ว');
+      btn.disabled = false;
+      if (!ok) return;
+      await refreshMe();
+      const after = AFTER_LOGIN; AFTER_LOGIN = null; pageLogin.tab = 'member';
+      location.hash = tab === 'admin' ? '#/admin/dashboard' : '#/items';
+      if (after && tab !== 'admin') setTimeout(after, 400);
+    };
+    setTimeout(() => { const i = $('#lu'); if (i) i.focus(); }, 50);
+  }
+}
+
+// Shown in place of a page (or dialog) that needs a member login
+const loginPrompt = (why) => `<div class="card" style="max-width:520px"><h2>${ic('user')} เข้าสู่ระบบสมาชิก</h2>
+  <p style="color:var(--muted);margin-top:0">${why}</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-mlogin>เข้าสู่ระบบ</button><button class="btn ghost" data-mreg>สมัครสมาชิก</button></div></div>`;
+const bindLoginPrompt = (el, after) => {
+  el.querySelectorAll('[data-mlogin]').forEach((b) => { b.onclick = () => memberLogin(after); });
+  el.querySelectorAll('[data-mreg]').forEach((b) => { b.onclick = memberRegister; });
+};
 $('#accBtn').onclick = (e) => { e.stopPropagation(); $('#accMenu').classList.toggle('open'); };
 document.addEventListener('click', (e) => { if (!e.target.closest('.account')) $('#accMenu').classList.remove('open'); });
 const setSidebar = (open) => document.body.classList.toggle('sidebar-open', open);
@@ -258,10 +331,10 @@ $('#sidebarBg').onclick = () => setSidebar(false);
 function changePassword() {
   const m = modal('เปลี่ยนรหัสผ่าน', `
     <div class="field"><label>รหัสผ่านเดิม</label><input type="password" id="o"></div>
-    <div class="field"><label>รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)</label><input type="password" id="n"></div>`,
+    <div class="field"><label>รหัสผ่านใหม่ (อย่างน้อย ${ME.role === 'admin' ? 8 : 6} ตัว)</label><input type="password" id="n"></div>`,
     '<button class="btn ghost" data-close>ยกเลิก</button><button class="btn" id="s">บันทึก</button>');
   $('#s', m).onclick = async () => {
-    if (await run(() => api('/api/admin/password',{ method: 'POST', body: { oldPassword: $('#o', m).value, newPassword: $('#n', m).value } }), 'เปลี่ยนรหัสผ่านแล้ว')) m.remove();
+    if (await run(() => api(ME.role === 'admin' ? '/api/admin/password' : '/api/member/password', { method: 'POST', body: { oldPassword: $('#o', m).value, newPassword: $('#n', m).value } }), 'เปลี่ยนรหัสผ่านแล้ว')) m.remove();
   };
 }
 
@@ -316,12 +389,20 @@ const RULES_HTML = `<div class="rules">
 </div>`;
 
 async function openBooking(item, { onBehalf = false, range } = {}) {
+  if (ME.role === 'admin') onBehalf = true; // admins book for someone else
+  if (!onBehalf && ME.role !== 'member') {
+    const m = modal('จองล่วงหน้า', loginPrompt('ต้องเป็นสมาชิกและเข้าสู่ระบบก่อนจองหุ่น'));
+    bindLoginPrompt(m, () => openBooking(item, { range }));
+    m.querySelectorAll('[data-mlogin],[data-mreg]').forEach((b) => b.addEventListener('click', () => m.remove()));
+    return;
+  }
   const booked = await api(`/api/items/${item.id}/bookings`);
   const m = modal(onBehalf ? 'จองหุ่นแทนผู้ยืม' : 'จองล่วงหน้า', `
     <div style="display:flex;gap:14px;align-items:center;margin-bottom:14px">
       ${img(item.image, 'mini-thumb')}<div><div style="color:var(--blue);font-size:.8rem;font-weight:600">${esc(item.code)}</div><b>${esc(item.name)}</b></div>
     </div>
-    <div class="card" style="margin-bottom:12px"><b style="display:block;margin-bottom:8px">ผู้ยืม</b>${whoFields(onBehalf ? { name: '', department: '', phone: '' } : PROFILE, { phoneRequired: !onBehalf })}</div>
+    <div class="card" style="margin-bottom:12px"><b style="display:block;margin-bottom:8px">ผู้ยืม</b>${onBehalf ? whoFields({ name: '', department: '', phone: '' }, { phoneRequired: false })
+      : `<div class="row"><span>ชื่อ</span><span>${esc(ME.name)}</span></div><div class="row"><span>หน่วยงาน</span><span>${esc(ME.department || '-')}</span></div><div class="row"><span>เบอร์โทร</span><span>${esc(ME.phone || '-')}</span></div>`}</div>
     <label>เลือกวันที่ยืม → วันที่คืน บนปฏิทิน</label>
     <div id="cal"></div>
     ${booked.length ? `<div class="booked-list"><b>ช่วงเวลาที่ถูกจองแล้ว</b>${booked.map((b) => `<div>${fmtD(b.start_date)} ${b.start_time} – ${b.end_date !== b.start_date ? fmtD(b.end_date) + ' ' : ''}${b.end_time} น.</div>`).join('')}</div>` : ''}
@@ -345,13 +426,12 @@ async function openBooking(item, { onBehalf = false, range } = {}) {
   if (acc) { $('#ok', m).disabled = true; acc.onchange = () => { $('#ok', m).disabled = !acc.checked; }; }
   $('#ok', m).onclick = async () => {
     if (acc && !acc.checked) return;
-    const who = readWho(m);
+    const who = onBehalf ? readWho(m) : {};
     const body = { item_id: item.id, borrower_name: who.name, department: who.department, phone: who.phone, start_date: $('#sd', m).value, end_date: $('#ed', m).value || $('#sd', m).value, start_time: $('#st', m).value, end_time: $('#et', m).value, purpose: $('#pp', m).value };
     $('#ok', m).disabled = true;
     const ok = await run(() => api(onBehalf ? '/api/admin/bookings' : '/api/bookings', { method: 'POST', body }), onBehalf ? 'จองแทนผู้ยืมเรียบร้อย' : 'จองสำเร็จ');
     $('#ok', m).disabled = acc ? !acc.checked : false;
     if (ok) {
-      if (!onBehalf) { saveProfile(who); refreshMe(); }
       m.remove(); route();
     }
   };
@@ -416,54 +496,40 @@ async function pageItems() {
   await load();
 }
 
-// Shown instead of a page that needs the borrower's phone number
-function needPhone(title, sub) {
-  view.innerHTML = `<div class="page-head"><div><h1>${title}</h1><p>${sub}</p></div></div>
-    <div class="card" style="max-width:520px"><h2>ระบุเบอร์โทรที่ใช้ตอนจอง</h2>
-      <p style="color:var(--muted);margin-top:0">ระบบไม่ต้องเข้าสู่ระบบ — ใช้เบอร์โทรศัพท์ / เบอร์ภายในค้นหารายการของคุณ</p>
-      <div class="field"><label>เบอร์โทรศัพท์ / เบอร์ภายใน</label><input id="fp" inputmode="tel" placeholder="เช่น 0812345678 หรือ 2161" value="${esc(PROFILE.phone)}"></div>
-      <button class="btn" id="fgo">${ic('search')} ค้นหา</button></div>`;
-  const go = () => {
-    const ph = $('#fp').value.trim();
-    if (digits(ph).length < 4) return toast('กรุณากรอกเบอร์โทรศัพท์ / เบอร์ภายในให้ถูกต้อง', 'err');
-    saveProfile({ ...PROFILE, phone: ph }); refreshMe(); route();
-  };
-  $('#fgo').onclick = go;
-  $('#fp').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+function needMember(title, sub, why) {
+  view.innerHTML = `<div class="page-head"><div><h1>${title}</h1><p>${sub}</p></div></div>${loginPrompt(why)}`;
+  bindLoginPrompt(view);
 }
-const phoneNote = () => `<span style="color:var(--muted);font-size:.85rem">เบอร์ ${esc(PROFILE.phone)} · <a href="#" id="chPhone" target="_self">เปลี่ยน</a></span>`;
-const bindPhoneNote = () => { const a = $('#chPhone'); if (a) a.onclick = (e) => { e.preventDefault(); saveProfile({ ...PROFILE, phone: '' }); route(); }; };
 
 async function pageMyBookings() {
-  if (digits(PROFILE.phone).length < 4) return needPhone('การจองของฉัน', 'ติดตามสถานะคำขอยืมและกำหนดคืน');
-  const rows = await api('/api/bookings/mine?phone=' + encodeURIComponent(PROFILE.phone));
-  view.innerHTML = `<div class="page-head"><div><h1>การจองของฉัน</h1><p>ติดตามสถานะคำขอยืมและกำหนดคืน · ${phoneNote()}</p></div><a class="btn" href="#/items" target="_self">+ จองหุ่นเพิ่ม</a></div>
+  if (ME.role !== 'member') return needMember('การจองของฉัน', 'ติดตามสถานะคำขอยืมและกำหนดคืน', 'เข้าสู่ระบบสมาชิกเพื่อดูการจองของคุณ');
+  const rows = await api('/api/bookings/mine');
+  view.innerHTML = `<div class="page-head"><div><h1>การจองของฉัน</h1><p>ติดตามสถานะคำขอยืมและกำหนดคืน</p></div><a class="btn" href="#/items" target="_self">+ จองหุ่นเพิ่ม</a></div>
     <div class="card"><div class="table-wrap">${rows.length ? `<table><thead><tr><th></th><th>หุ่น/อุปกรณ์</th><th>วันที่ยืม</th><th>วันที่คืน</th><th>รายละเอียดเพิ่มเติม</th><th>สถานะ</th><th></th></tr></thead><tbody>
     ${rows.map((b) => `<tr><td>${img(b.item_image, 'mini-thumb')}</td><td><b>${esc(b.item_code)}</b><div class="sub">${esc(b.item_name)}</div></td>
       <td>${fmtD(b.start_date)}<div class="sub">${b.start_time} น.</div></td><td>${fmtD(b.end_date)}<div class="sub">${b.end_time} น.</div>${b.status === 'borrowed' && b.end_date < TODAY() ? ' <span class="pill repair">เลยกำหนด</span>' : ''}</td>
       <td class="sub">${esc(b.purpose || '-')}<div>ผู้ยืม ${esc(b.borrower_name)}</div>${b.created_by ? `<div>จองโดย ${esc(b.created_by)}</div>` : ''}</td><td>${pill(BK, b.status)}</td>
       <td>${['pending', 'approved'].includes(b.status) ? `<button class="btn ghost sm" data-c="${b.id}">ยกเลิก</button>` : ''}</td></tr>`).join('')}
-    </tbody></table>` : `<div class="empty"><div class="big">${ic('bookings')}</div>ไม่พบการจองของเบอร์นี้<br><a href="#/items" target="_self">ไปเลือกหุ่นที่ต้องการ</a></div>`}</div></div>`;
-  bindPhoneNote();
+    </tbody></table>` : `<div class="empty"><div class="big">${ic('bookings')}</div>คุณยังไม่มีการจอง<br><a href="#/items" target="_self">ไปเลือกหุ่นที่ต้องการ</a></div>`}</div></div>`;
   view.onclick = async (e) => {
     const c = e.target.closest('[data-c]');
-    if (c && await confirmBox('ต้องการยกเลิกการจองนี้?')) { await run(() => api(`/api/bookings/${c.dataset.c}/cancel`, { method: 'POST', body: { phone: PROFILE.phone } }), 'ยกเลิกแล้ว'); route(); }
+    if (c && await confirmBox('ต้องการยกเลิกการจองนี้?')) { await run(() => api(`/api/bookings/${c.dataset.c}/cancel`, { method: 'POST' }), 'ยกเลิกแล้ว'); route(); }
   };
 }
 
 async function pageReport() {
-  const hasPhone = digits(PROFILE.phone).length >= 4;
-  const [items, mine] = await Promise.all([api('/api/items'), hasPhone ? api('/api/reports/mine?phone=' + encodeURIComponent(PROFILE.phone)) : []]);
+  if (ME.role !== 'member') return needMember('แจ้งหุ่นเสีย / ขอซ่อม', 'รายงานความผิดปกติของหุ่นหรืออุปกรณ์ส่งถึงผู้ดูแลระบบ', 'เข้าสู่ระบบสมาชิกเพื่อแจ้งซ่อมและติดตามเรื่องที่แจ้ง');
+  const [items, mine] = await Promise.all([api('/api/items'), api('/api/reports/mine')]);
   view.innerHTML = `<div class="page-head"><div><h1>แจ้งหุ่นเสีย / ขอซ่อม</h1><p>รายงานความผิดปกติของหุ่นหรืออุปกรณ์ส่งถึงผู้ดูแลระบบ</p></div></div>
     <div class="grid two-col">
       <div class="card"><h2>แจ้งปัญหาใหม่</h2>
         <div class="field"><label>หุ่น/อุปกรณ์</label><input id="rs" list="rl" placeholder="พิมพ์รหัสหรือชื่อเพื่อค้นหา"><datalist id="rl">${items.map((i) => `<option value="${esc(i.code)} — ${esc(i.name)}">`).join('')}</datalist></div>
         <div class="field"><label>อาการ / ปัญหาที่พบ</label><textarea id="rd" rows="5" placeholder="เช่น ปอดซ้ายไม่ขยายเมื่อช่วยหายใจ, ผิวหนังบริเวณแขนฉีกขาด"></textarea></div>
-        <div id="who">${whoFields()}</div>
+        <p style="color:var(--muted);font-size:.88rem">ผู้แจ้ง: ${esc(ME.name)} · ${esc(ME.department || '-')} · ${esc(ME.phone || '-')}</p>
         <button class="btn" id="rsend">${ic('send')} ส่งเรื่องถึง Admin</button>
       </div>
       <div class="card"><h2>เรื่องที่ฉันแจ้ง</h2>
-        ${!hasPhone ? '<div class="empty">กรอกเบอร์โทรเพื่อดูเรื่องที่เคยแจ้ง</div>' : mine.length ? mine.map((r) => `<div style="padding:10px 0;border-bottom:1px solid var(--line)">
+        ${mine.length ? mine.map((r) => `<div style="padding:10px 0;border-bottom:1px solid var(--line)">
           <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(r.item_code)}</b>${pill(RP, r.status)}</div>
           <div class="sub" style="color:var(--muted);font-size:.84rem">${esc(r.item_name)} · ${fmtD(r.created_at)}</div>
           <div style="margin-top:4px">${esc(r.detail)}</div>
@@ -475,10 +541,7 @@ async function pageReport() {
     const code = $('#rs').value.split(' — ')[0].trim();
     const it = items.find((i) => i.code === code);
     if (!it) return toast('กรุณาเลือกหุ่นจากรายการ', 'err');
-    const who = readWho($('#who'));
-    if (await run(() => api('/api/reports', { method: 'POST', body: { item_id: it.id, detail: $('#rd').value, reporter_name: who.name, department: who.department, phone: who.phone } }), 'ส่งเรื่องแจ้งซ่อมแล้ว')) {
-      saveProfile(who); refreshMe(); route();
-    }
+    if (await run(() => api('/api/reports', { method: 'POST', body: { item_id: it.id, detail: $('#rd').value } }), 'ส่งเรื่องแจ้งซ่อมแล้ว')) route();
   };
 }
 
@@ -492,8 +555,8 @@ function pageGuide() {
     ${sec(ic('bookings'), 'จองล่วงหน้า', [
       ['กดปุ่ม "จอง" ที่หุ่นที่ต้องการ', 'จะมีปฏิทินแสดงวันที่ถูกจองแล้ว (สีแดง)'],
       ['คลิกวันที่ยืม แล้วคลิกวันที่คืน', 'หรือเลือกจากช่องวันที่ด้านล่าง ระบบไม่ให้เลือกช่วงที่ชนกับการจองอื่น'],
-      ['กรอกชื่อ หน่วยงาน เบอร์โทร และรายละเอียดเพิ่มเติม (ถ้ามี) แล้วกด "ยืนยันการจอง"', 'ไม่ต้องเข้าสู่ระบบ การจองสำเร็จทันที ระบบจำข้อมูลผู้ยืมไว้ในเบราว์เซอร์นี้สำหรับครั้งต่อไป'],
-      ['ติดตามที่เมนู "การจองของฉัน"', 'ค้นหาด้วยเบอร์โทรที่ใช้ตอนจอง ยกเลิกได้ระหว่างที่ยังไม่ได้รับของ']])}
+      ['ใส่รายละเอียดเพิ่มเติม (ถ้ามี) ติ๊กยอมรับระเบียบ แล้วกด "ยืนยันการจอง"', 'ต้องเข้าสู่ระบบสมาชิกก่อน ระบบใช้ชื่อ หน่วยงาน เบอร์โทรจากบัญชีของคุณ การจองสำเร็จทันที'],
+      ['ติดตามที่เมนู "การจองของฉัน"', 'ดูการจองทั้งหมดของบัญชีคุณ ยกเลิกได้ระหว่างที่ยังไม่ได้รับของ']])}
     ${sec(ic('box'), 'รับและคืนหุ่น', [
       ['มารับหุ่นที่ศูนย์ CMEC ตามวันที่จอง', 'เจ้าหน้าที่จะบันทึกสถานะเป็น "กำลังยืม"'],
       ['ตรวจสภาพหุ่นก่อนใช้งาน', 'หากพบความผิดปกติให้แจ้งทันที'],
@@ -502,13 +565,15 @@ function pageGuide() {
       ['ไปที่เมนู "แจ้งซ่อม"', 'พิมพ์รหัสหรือชื่อหุ่นแล้วเลือกจากรายการ'],
       ['อธิบายอาการที่พบ', 'ยิ่งละเอียดยิ่งช่วยให้ซ่อมได้เร็ว'],
       ['ติดตามสถานะได้ทางขวามือ', 'Admin จะอัปเดตสถานะและหมายเหตุการซ่อม']])}
-    ${sec(ic('user'), 'ข้อมูลผู้ยืม', [
-      ['คลิกชื่อมุมขวาบน', 'ดูหรือแก้ไขชื่อ หน่วยงาน เบอร์โทร ที่ระบบจำไว้ในเบราว์เซอร์นี้'],
-      ['ใช้เครื่องส่วนกลาง?', 'ข้อมูลผู้ยืมจะถูกจำไว้ในเครื่องนั้น แก้ไขเป็นของตัวเองทุกครั้งก่อนจอง'],
-      ['ผู้ดูแลระบบ', 'กด "เข้าสู่ระบบ Admin" ในเมนูเดียวกัน']])}
+    ${sec(ic('user'), 'สมาชิก', [
+      ['สมัครสมาชิก', 'คลิกมุมขวาบน → "สมัครสมาชิก" กรอกชื่อ หน่วยงาน เบอร์โทร ตั้งชื่อผู้ใช้และรหัสผ่าน'],
+      ['รอ Admin อนุมัติ', 'เมื่ออนุมัติแล้วจึงเข้าสู่ระบบและจองได้'],
+      ['ใช้เครื่องส่วนกลาง?', 'กด "ออกจากระบบ" ทุกครั้งหลังใช้งาน'],
+      ['ลืมรหัสผ่าน', 'ติดต่อ Admin ศูนย์ CMEC เพื่อตั้งรหัสใหม่']])}
     ${ME.role === 'admin' ? sec(ic('shield'), 'สำหรับผู้ดูแลระบบ', [
       ['จัดการการจอง', 'บันทึกรับของ → บันทึกคืน (นับสถิติเมื่อบันทึกรับของ) หรือยกเลิกการจอง'],
       ['จองแทนผู้ยืม', 'ปุ่ม "+ จองแทนผู้ยืม" แล้วกรอกชื่อ หน่วยงาน เบอร์โทรของผู้ยืม'],
+      ['สมาชิก', 'อนุมัติผู้สมัครใหม่ ระงับ/เปิดใช้บัญชี และตั้งรหัสผ่านใหม่ให้สมาชิกที่ลืมรหัส'],
       ['ข้อมูลทั้งหมดอยู่ใน Google Sheet', 'เปิดดู แก้ไข หรือ export เป็น Excel ได้จาก Google Sheet ที่ผูกกับระบบ'],
       ['จัดการหุ่น', 'เพิ่ม แก้ไข ลบ อัปโหลดรูป และสลับสถานะ ปกติ / อยู่ระหว่างซ่อม / หุ่นเสีย (หุ่นที่ซ่อมหรือเสียจะจองไม่ได้)'],
       ['สถิติรายเดือน', 'ตัวเลขเริ่มนับใหม่ทุกต้นเดือนอัตโนมัติ และเลือกดูเดือนก่อนหน้าได้']]) : ''}`;
@@ -676,7 +741,7 @@ async function pageAdminReports() {
 
 async function pageAdminUsers() {
   const admins = await api('/api/admin/admins');
-  view.innerHTML = `<div class="page-head"><div><h1>บัญชี Admin</h1><p>ผู้ใช้ทั่วไปไม่ต้องมีบัญชี — หน้านี้จัดการเฉพาะบัญชีผู้ดูแลระบบ</p></div><button class="btn" id="add">+ เพิ่ม Admin</button></div>
+  view.innerHTML = `<div class="page-head"><div><h1>บัญชี Admin</h1><p>บัญชีผู้ดูแลระบบ (บัญชีผู้ยืมอยู่ที่เมนู "สมาชิก")</p></div><button class="btn" id="add">+ เพิ่ม Admin</button></div>
     <div class="card"><div class="table-wrap"><table><thead><tr><th>ชื่อ</th><th>ชื่อผู้ใช้</th><th>สร้างเมื่อ</th><th></th></tr></thead><tbody>
     ${admins.map((u) => `<tr><td><b>${esc(u.name)}</b>${u.id === ME.id ? ' <span class="pill info">คุณ</span>' : ''}</td><td>@${esc(u.username)}</td><td class="sub">${fmtD(u.created_at)}</td>
       <td><div class="acts"><button class="btn ghost sm" data-pw="${u.id}">ตั้งรหัสใหม่</button>${u.id !== ME.id ? `<button class="btn danger sm" data-del="${u.id}">ลบ</button>` : ''}</div></td></tr>`).join('')}
@@ -705,11 +770,48 @@ async function pageAdminUsers() {
   };
 }
 
+const MS = { pending: ['รออนุมัติ', 'busy'], active: ['ใช้งานได้', 'ok'], suspended: ['ระงับ', 'repair'] };
+async function pageAdminMembers() {
+  const all = await api('/api/admin/members');
+  const st = pageAdminMembers.status || (all.some((u) => u.status === 'pending') ? 'pending' : 'active');
+  const q = (pageAdminMembers.q || '').toLowerCase();
+  const rows = all.filter((u) => (st === 'all' || u.status === st) && (!q || (u.name + ' ' + u.username + ' ' + u.department + ' ' + u.phone).toLowerCase().includes(q)));
+  const n = (k) => all.filter((u) => k === 'all' || u.status === k).length;
+  const tabs = [['pending', 'รออนุมัติ'], ['active', 'ใช้งานได้'], ['suspended', 'ระงับ'], ['all', 'ทั้งหมด']];
+  view.innerHTML = `<div class="page-head"><div><h1>สมาชิก</h1><p>อนุมัติผู้สมัคร ระงับบัญชี และตั้งรหัสผ่านใหม่ให้สมาชิก</p></div></div>
+    <div class="toolbar"><div class="grow"><input id="mq" placeholder="ค้นหาชื่อ ชื่อผู้ใช้ หน่วยงาน เบอร์" value="${esc(pageAdminMembers.q || '')}"></div></div>
+    <div class="tabs">${tabs.map(([k, l]) => `<button data-t="${k}" class="${k === st ? 'active' : ''}">${l} (${n(k)})</button>`).join('')}</div>
+    <div class="card"><div class="table-wrap">${rows.length ? `<table><thead><tr><th>ชื่อ</th><th>ชื่อผู้ใช้</th><th>หน่วยงาน / เบอร์</th><th>สมัครเมื่อ</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody>
+      ${rows.map((u) => `<tr><td><b>${esc(u.name)}</b></td><td>@${esc(u.username)}</td><td>${esc(u.department || '-')}<div class="sub">${esc(u.phone)}</div></td>
+        <td class="sub">${fmtD(u.created_at)}</td><td>${pill(MS, u.status)}</td>
+        <td><div class="acts">${u.status === 'pending' ? `<button class="btn success sm" data-s="active" data-id="${u.id}">อนุมัติ</button><button class="btn danger sm" data-del="${u.id}">ปฏิเสธ</button>`
+          : u.status === 'active' ? `<button class="btn ghost sm" data-s="suspended" data-id="${u.id}">ระงับ</button>`
+          : `<button class="btn sm" data-s="active" data-id="${u.id}">เปิดใช้</button>`}
+          ${u.status !== 'pending' ? `<button class="btn ghost sm" data-pw="${u.id}">ตั้งรหัสใหม่</button><button class="btn danger sm" data-del="${u.id}">ลบ</button>` : ''}</div></td></tr>`).join('')}
+      </tbody></table>` : `<div class="empty"><div class="big">${ic('users')}</div>ไม่มีสมาชิกในหมวดนี้</div>`}</div></div>`;
+  $('#mq').oninput = (e) => { pageAdminMembers.q = e.target.value; clearTimeout(pageAdminMembers.tm); pageAdminMembers.tm = setTimeout(() => route().then(() => { const i = $('#mq'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }), 300); };
+  view.onclick = async (e) => {
+    const t = e.target.closest('[data-t]'), s = e.target.closest('[data-s]'), d = e.target.closest('[data-del]'), p = e.target.closest('[data-pw]');
+    if (t) { pageAdminMembers.status = t.dataset.t; return route(); }
+    if (s && await run(() => api('/api/admin/members/' + s.dataset.id, { method: 'PATCH', body: { status: s.dataset.s } }), s.dataset.s === 'active' ? 'เปิดใช้บัญชีแล้ว' : 'ระงับบัญชีแล้ว')) { await refreshMe(); return route(); }
+    if (d) {
+      const u = all.find((x) => x.id == d.dataset.del);
+      if (await confirmBox(u.status === 'pending' ? `ปฏิเสธคำขอสมัครของ <b>${esc(u.name)}</b>?` : `ลบสมาชิก <b>${esc(u.name)}</b> (@${esc(u.username)})?<br><small style="color:var(--muted)">ประวัติการจองยังอยู่</small>`)
+        && await run(() => api('/api/admin/members/' + u.id, { method: 'DELETE' }), 'ลบแล้ว')) { await refreshMe(); route(); }
+      return;
+    }
+    if (p) {
+      const m = modal('ตั้งรหัสผ่านใหม่ให้สมาชิก', '<div class="field"><label>รหัสผ่านใหม่ (อย่างน้อย 6 ตัว)</label><input id="w"></div><p style="color:var(--muted);margin:0">แจ้งรหัสนี้ให้สมาชิก แล้วให้เปลี่ยนเองหลังเข้าสู่ระบบ</p>', '<button class="btn ghost" data-close>ยกเลิก</button><button class="btn" id="sv">บันทึก</button>');
+      $('#sv', m).onclick = async () => { if (await run(() => api('/api/admin/members/' + p.dataset.pw, { method: 'PATCH', body: { password: $('#w', m).value } }), 'ตั้งรหัสผ่านแล้ว')) m.remove(); };
+    }
+  };
+}
+
 // ---------- Router ----------
 const ROUTES = {
   '/items': pageItems, '/my-bookings': pageMyBookings, '/report': pageReport, '/guide': pageGuide,
   '/admin/dashboard': pageAdminDashboard, '/admin/bookings': pageAdminBookings, '/admin/items': pageAdminItems,
-  '/admin/reports': pageAdminReports, '/admin/users': pageAdminUsers,
+  '/admin/reports': pageAdminReports, '/admin/users': pageAdminUsers, '/admin/members': pageAdminMembers, '/login': pageLogin,
 };
 async function route() {
   const p = location.hash.slice(1) || '/items';

@@ -3,8 +3,9 @@
  * Data lives in this spreadsheet (one sheet per table). The web app calls api(req)
  * through google.script.run; routes mirror the old Node.js REST API.
  *
- * Borrowers do not log in: bookings and repair reports carry name / department / phone,
- * and "my bookings" is looked up by phone number. Only admins log in.
+ * Borrowers are members: they register (name / department / phone / username / password),
+ * an admin approves them, then they log in to book and report repairs.
+ * Bookings and reports keep a copy of the member's name / department / phone plus member_id.
  */
 
 const APP_TITLE = 'CMEC E-Borrow App';
@@ -14,12 +15,15 @@ const SESSION_SECONDS = 6 * 3600;
 
 const SCHEMA = {
   Items: ['id', 'code', 'name', 'category', 'description', 'image', 'status', 'created_at'],
-  Bookings: ['id', 'item_id', 'borrower_name', 'department', 'phone', 'start_date', 'end_date', 'start_time', 'end_time', 'purpose', 'status', 'created_by', 'created_at'],
-  Reports: ['id', 'item_id', 'reporter_name', 'department', 'phone', 'detail', 'status', 'admin_note', 'created_at'],
+  Bookings: ['id', 'item_id', 'borrower_name', 'department', 'phone', 'start_date', 'end_date', 'start_time', 'end_time', 'purpose', 'status', 'created_by', 'created_at', 'member_id'],
+  Reports: ['id', 'item_id', 'reporter_name', 'department', 'phone', 'detail', 'status', 'admin_note', 'created_at', 'member_id'],
   Usage: ['month', 'item_id', 'count'],
   Admins: ['id', 'username', 'name', 'password_hash', 'salt', 'created_at'],
+  // status: pending (waiting for an admin) | active | suspended
+  Members: ['id', 'username', 'name', 'department', 'phone', 'password_hash', 'salt', 'status', 'created_at'],
 };
-const NUMERIC = { id: 1, item_id: 1, count: 1 };
+const NUMERIC = { id: 1, item_id: 1, count: 1, member_id: 1 };
+const MEMBER_STATUSES = ['pending', 'active', 'suspended'];
 
 const CATEGORY_BY_PREFIX = {
   A: 'ทางเดินหายใจ',
@@ -113,7 +117,12 @@ function cellOut_(col, v) {
 function rows_(name) {
   if (CACHE_[name]) return CACHE_[name];
   const values = sheet_(name).getDataRange().getValues();
-  const head = values.shift() || [];
+  let head = values.shift() || [];
+  // columns added to SCHEMA after the sheet was created (e.g. member_id): add their headers
+  if (head.length && SCHEMA[name].some((c) => head.indexOf(c) < 0) && SCHEMA[name].slice(0, head.length).every((c, i) => head[i] === c || head[i] === '')) {
+    sheet_(name).getRange(1, 1, 1, SCHEMA[name].length).setValues([SCHEMA[name]]);
+    head = SCHEMA[name].slice();
+  }
   const out = values.filter((r) => r.some((c) => c !== '')).map((r, i) => {
     const o = { _row: i + 2 };
     head.forEach((h, j) => { if (h) o[h] = cellOut_(h, r[j]); });
@@ -172,6 +181,32 @@ function requireAdmin_(req) {
 }
 function publicAdmin_(a) { return { id: a.id, username: a.username, name: a.name, role: 'admin' }; }
 
+// ---- members (borrowers) ----
+function currentMember_(token) {
+  if (!token) return null;
+  const id = CacheService.getScriptCache().get('mem_' + token);
+  const u = id ? findById_('Members', id) : null;
+  return u && u.status === 'active' ? u : null;
+}
+function requireMember_(req) {
+  const u = currentMember_(req.token);
+  if (!u) fail_('กรุณาเข้าสู่ระบบสมาชิก', 401);
+  return u;
+}
+function publicMember_(u) {
+  return { id: u.id, username: u.username, name: u.name, department: u.department, phone: u.phone, status: u.status, created_at: u.created_at, role: 'member' };
+}
+function memberFields_(b) {
+  const o = { name: str_(b.name), department: str_(b.department), phone: str_(b.phone) };
+  if (!o.name) fail_('กรุณากรอกชื่อ-นามสกุล');
+  if (digits_(o.phone).length < 4) fail_('กรุณากรอกเบอร์โทรศัพท์ / เบอร์ภายในให้ถูกต้อง');
+  return o;
+}
+function findMember_(username) {
+  const u = str_(username).toLowerCase();
+  return rows_('Members').filter((x) => String(x.username).toLowerCase() === u)[0];
+}
+
 // ======================= router =======================
 function route_(req) {
   CACHE_ = {};
@@ -186,7 +221,8 @@ function route_(req) {
   if (method === 'GET' && path === '/api/categories') return CATEGORIES;
   if (method === 'GET' && path === '/api/me') {
     const a = currentAdmin_(req.token);
-    return { admin: a ? publicAdmin_(a) : null };
+    const u = a ? null : currentMember_(req.token);
+    return { admin: a ? publicAdmin_(a) : null, member: u ? publicMember_(u) : null };
   }
   if (method === 'POST' && path === '/api/admin/login') {
     const a = rows_('Admins').filter((x) => x.username === str_(b.username))[0];
@@ -204,6 +240,70 @@ function route_(req) {
     if (hash_(String(b.oldPassword || ''), a.salt) !== a.password_hash) fail_('รหัสผ่านเดิมไม่ถูกต้อง');
     if (String(b.newPassword || '').length < 8) fail_('รหัสผ่านใหม่อย่างน้อย 8 ตัวอักษร');
     return withLock_(() => { a.salt = Utilities.getUuid(); a.password_hash = hash_(String(b.newPassword), a.salt); update_('Admins', a); return { ok: true }; });
+  }
+
+  // ---- member accounts ----
+  if (method === 'POST' && path === '/api/member/register') {
+    const who = memberFields_(b);
+    const username = str_(b.username).toLowerCase();
+    if (!/^[a-z0-9._-]{3,30}$/.test(username)) fail_('ชื่อผู้ใช้ใช้ได้เฉพาะ a-z 0-9 . _ - ความยาว 3–30 ตัว');
+    if (String(b.password || '').length < 6) fail_('รหัสผ่านอย่างน้อย 6 ตัวอักษร');
+    return withLock_(() => {
+      if (findMember_(username)) fail_('ชื่อผู้ใช้นี้มีคนใช้แล้ว');
+      const salt = Utilities.getUuid();
+      insert_('Members', { username: username, name: who.name, department: who.department, phone: who.phone, salt: salt, password_hash: hash_(String(b.password), salt), status: 'pending' });
+      return { ok: true };
+    });
+  }
+  if (method === 'POST' && path === '/api/member/login') {
+    const u = findMember_(b.username);
+    if (!u || hash_(String(b.password || ''), u.salt) !== u.password_hash) fail_('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง', 401);
+    if (u.status === 'pending') fail_('บัญชีของคุณรอ Admin อนุมัติ กรุณาติดต่อศูนย์ CMEC', 403);
+    if (u.status !== 'active') fail_('บัญชีนี้ถูกระงับ กรุณาติดต่อศูนย์ CMEC', 403);
+    const token = Utilities.getUuid() + Utilities.getUuid();
+    CacheService.getScriptCache().put('mem_' + token, String(u.id), SESSION_SECONDS);
+    return { token: token, member: publicMember_(u) };
+  }
+  if (method === 'POST' && path === '/api/member/logout') {
+    if (req.token) CacheService.getScriptCache().remove('mem_' + req.token);
+    return { ok: true };
+  }
+  if (method === 'PUT' && path === '/api/member/profile') {
+    const u = requireMember_(req);
+    const who = memberFields_(b);
+    return withLock_(() => { u.name = who.name; u.department = who.department; u.phone = who.phone; update_('Members', u); return publicMember_(u); });
+  }
+  if (method === 'POST' && path === '/api/member/password') {
+    const u = requireMember_(req);
+    if (hash_(String(b.oldPassword || ''), u.salt) !== u.password_hash) fail_('รหัสผ่านเดิมไม่ถูกต้อง');
+    if (String(b.newPassword || '').length < 6) fail_('รหัสผ่านใหม่อย่างน้อย 6 ตัวอักษร');
+    return withLock_(() => { u.salt = Utilities.getUuid(); u.password_hash = hash_(String(b.newPassword), u.salt); update_('Members', u); return { ok: true }; });
+  }
+  if (method === 'GET' && path === '/api/admin/members') {
+    requireAdmin_(req);
+    const order = { pending: 0, active: 1, suspended: 2 };
+    return rows_('Members').map(publicMember_).sort((x, y) => (order[x.status] - order[y.status]) || y.id - x.id);
+  }
+  if (method === 'PATCH' && (p = m(/^\/api\/admin\/members\/(\d+)$/))) {
+    requireAdmin_(req);
+    if (b.status !== undefined && MEMBER_STATUSES.indexOf(b.status) < 0) fail_('สถานะไม่ถูกต้อง');
+    if (b.password !== undefined && String(b.password).length < 6) fail_('รหัสผ่านอย่างน้อย 6 ตัวอักษร');
+    return withLock_(() => {
+      const u = findById_('Members', p[1]);
+      if (!u) fail_('ไม่พบสมาชิก', 404);
+      if (b.status !== undefined) u.status = b.status;
+      if (b.password !== undefined) { u.salt = Utilities.getUuid(); u.password_hash = hash_(String(b.password), u.salt); }
+      update_('Members', u);
+      return { ok: true };
+    });
+  }
+  if (method === 'DELETE' && (p = m(/^\/api\/admin\/members\/(\d+)$/))) {
+    requireAdmin_(req);
+    return withLock_(() => {
+      if (!findById_('Members', p[1])) fail_('ไม่พบสมาชิก', 404);
+      remove_('Members', (x) => x.id === Number(p[1])); // their bookings stay (they keep a copy of name / phone)
+      return { ok: true };
+    });
   }
 
   // ---- items ----
@@ -240,20 +340,20 @@ function route_(req) {
 
   // ---- bookings ----
   if (method === 'GET' && path === '/api/bookings/mine') {
-    const ph = digits_(q.phone);
-    if (ph.length < 4) return [];
-    return withItems_(rows_('Bookings').filter((x) => digits_(x.phone) === ph))
+    const u = requireMember_(req);
+    return withItems_(rows_('Bookings').filter((x) => x.member_id === u.id))
       .sort((x, y) => (x.start_date < y.start_date ? 1 : x.start_date > y.start_date ? -1 : y.id - x.id));
   }
   if (method === 'POST' && path === '/api/bookings') {
-    return withLock_(() => createBooking_(b, '', true));
+    const u = requireMember_(req);
+    return withLock_(() => createBooking_(b, '', true, u));
   }
   if (method === 'POST' && (p = m(/^\/api\/bookings\/(\d+)\/cancel$/))) {
     const admin = currentAdmin_(req.token);
+    const u = admin ? null : requireMember_(req);
     return withLock_(() => {
       const bk = findById_('Bookings', p[1]);
-      const ph = digits_(b.phone);
-      if (!bk || (!admin && (!ph || digits_(bk.phone) !== ph))) fail_('ไม่พบการจอง', 404);
+      if (!bk || (!admin && bk.member_id !== u.id)) fail_('ไม่พบการจอง', 404);
       if (['pending', 'approved'].indexOf(bk.status) < 0) fail_('ยกเลิกไม่ได้ในสถานะนี้');
       bk.status = 'cancelled'; update_('Bookings', bk);
       return { ok: true };
@@ -290,17 +390,16 @@ function route_(req) {
 
   // ---- repair reports ----
   if (method === 'POST' && path === '/api/reports') {
+    const u = requireMember_(req);
     return withLock_(() => {
-      const who = borrower_(b, true);
       if (!findById_('Items', b.item_id) || !str_(b.detail)) fail_('กรุณาเลือกหุ่นและระบุอาการ');
-      const r = insert_('Reports', { item_id: Number(b.item_id), reporter_name: who.name, department: who.department, phone: who.phone, detail: str_(b.detail), status: 'open', admin_note: '' });
+      const r = insert_('Reports', { item_id: Number(b.item_id), reporter_name: u.name, department: u.department, phone: u.phone, detail: str_(b.detail), status: 'open', admin_note: '', member_id: u.id });
       return { id: r.id };
     });
   }
   if (method === 'GET' && path === '/api/reports/mine') {
-    const ph = digits_(q.phone);
-    if (ph.length < 4) return [];
-    return withItems_(rows_('Reports').filter((x) => digits_(x.phone) === ph)).sort((x, y) => y.id - x.id);
+    const u = requireMember_(req);
+    return withItems_(rows_('Reports').filter((x) => x.member_id === u.id)).sort((x, y) => y.id - x.id);
   }
   if (method === 'GET' && path === '/api/admin/reports') {
     requireAdmin_(req);
@@ -387,8 +486,8 @@ function borrower_(b, requirePhone) {
   return who;
 }
 
-function createBooking_(b, createdBy, requirePhone) {
-  const who = borrower_(b, requirePhone);
+function createBooking_(b, createdBy, requirePhone, member) {
+  const who = member ? { name: member.name, department: member.department, phone: member.phone } : borrower_(b, requirePhone);
   const sd = b.start_date, ed = b.end_date || b.start_date;
   const st = b.start_time || '08:00', et = b.end_time || '16:30';
   if (!isDate_(sd) || !isDate_(ed)) fail_('กรุณาเลือกวันที่');
@@ -406,7 +505,7 @@ function createBooking_(b, createdBy, requirePhone) {
   const r = insert_('Bookings', {
     item_id: it.id, borrower_name: who.name, department: who.department, phone: who.phone,
     start_date: sd, end_date: ed, start_time: st, end_time: et, purpose: str_(b.purpose),
-    status: 'approved', created_by: createdBy || '',
+    status: 'approved', created_by: createdBy || '', member_id: member ? member.id : '',
   });
   return { id: r.id };
 }
@@ -486,6 +585,7 @@ function stats_(monthIn) {
     broken: it.filter((i) => i.status === 'broken').length,
     borrowedNow: bk.filter((b) => b.status === 'borrowed').length,
     pending: bk.filter((b) => b.status === 'pending').length,
+    pendingMembers: rows_('Members').filter((u) => u.status === 'pending').length,
     openReports: rows_('Reports').filter((r) => r.status !== 'done').length,
   };
 }
