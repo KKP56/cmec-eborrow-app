@@ -42,12 +42,28 @@ const fileToB64 = (file) => new Promise((res, rej) => {
   r.onerror = () => rej(new Error('อ่านไฟล์รูปไม่ได้'));
   r.readAsDataURL(file);
 });
+// Departments offered in the borrower form; anything else goes in "อื่นๆ".
+const DEPTS = ['กลุ่มงานเวชกรรมสังคม', 'กลุ่มงานอายุรกรรม', 'กลุ่มงานศัลยกรรม', 'กลุ่มงานสูตินารีเวชกรรม', 'กลุ่มงานออร์โธปิดิกส์',
+  'กลุ่มงานกุมารเวชกรรม', 'กลุ่มงานเวชศาสตร์ฉุกเฉิน', 'กลุ่มงานรังสีวิทยา', 'กลุ่มงานอาชีวเวชกรรม', 'กลุ่มงานห้องผ่าตัด',
+  'กลุ่มภารกิจด้านการพยาบาล', 'กลุ่มงานวิจัย และ พัฒนาการพยาบาล กลุ่มการพยาบาล', 'กลุ่มงานพัฒนาทรัพยากรบุคคล', 'กลุ่มงานเทคนิคการแพทย์',
+  'ศูนย์แพทยศาสตร์ศึกษาชั้นคลินิก', 'สำนักงานจริยธรรมวิจัย', 'ห้องสมุด', 'ศูนย์วิจัย', 'ศูนย์คอมพิวเตอร์'];
+const OTHER_DEPT = '__other';
+const deptSelect = (cur = '') => {
+  const other = !!cur && DEPTS.indexOf(cur) < 0;
+  return `<select id="wDept" onchange="this.nextElementSibling.hidden = this.value !== '${OTHER_DEPT}'; if (!this.nextElementSibling.hidden) this.nextElementSibling.focus()">
+    <option value="">— เลือกหน่วยงาน —</option>
+    ${DEPTS.map((d) => `<option ${d === cur ? 'selected' : ''}>${esc(d)}</option>`).join('')}
+    <option value="${OTHER_DEPT}" ${other ? 'selected' : ''}>อื่นๆ (โปรดระบุ)</option>
+  </select><input id="wDeptOther" placeholder="กรอกชื่อหน่วยงาน" value="${other ? esc(cur) : ''}" style="margin-top:8px" ${other ? '' : 'hidden'}>`;
+};
+const readDept = (m) => { const v = $('#wDept', m).value; return v === OTHER_DEPT ? $('#wDeptOther', m).value.trim() : v; };
+
 // Name / department / phone inputs shared by the booking and report forms
 const whoFields = (p = PROFILE, { phoneRequired = true } = {}) => `
   <div class="field-row"><div class="field"><label>ชื่อ-นามสกุล *</label><input id="wName" value="${esc(p.name)}" autocomplete="name"></div>
-  <div class="field"><label>หน่วยงาน</label><input id="wDept" value="${esc(p.department)}"></div></div>
+  <div class="field"><label>หน่วยงาน</label>${deptSelect(p.department)}</div></div>
   <div class="field"><label>เบอร์โทรศัพท์มือถือ ${phoneRequired ? '* (ใช้ดูและยกเลิกการจองของคุณ)' : ''}</label><input id="wPhone" value="${esc(p.phone)}" inputmode="tel" autocomplete="tel" placeholder="เช่น 0812345678"></div>`;
-const readWho = (m) => ({ name: $('#wName', m).value.trim(), department: $('#wDept', m).value.trim(), phone: $('#wPhone', m).value.trim() });
+const readWho = (m) => ({ name: $('#wName', m).value.trim(), department: readDept(m), phone: $('#wPhone', m).value.trim() });
 function toast(msg, type = '') {
   const t = document.createElement('div');
   t.className = 'toast ' + type; t.textContent = msg;
