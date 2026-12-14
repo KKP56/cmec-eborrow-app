@@ -94,7 +94,7 @@ function bookingDetail(b) {
       ${row('เริ่ม', `${fmtD(b.start_date)} ${esc(b.start_time)} น.`)}
       ${row('คืน', `${fmtD(b.end_date)} ${esc(b.end_time)} น.`)}
       ${row('ระยะเวลา', days + ' วัน')}
-      ${row('วัตถุประสงค์', esc(b.purpose || '-'))}
+      ${row('รายละเอียดเพิ่มเติม', esc(b.purpose || '-'))}
       ${row('จองโดย', b.created_by ? 'Admin: ' + esc(b.created_by) : 'ผู้ยืมจองเอง')}
       ${row('วันที่ทำรายการ', b.created_at ? `${fmtD(b.created_at)} ${esc(String(b.created_at).slice(11, 16))} น.` : '-')}
     </dl>`, '<button class="btn ghost" data-close>ปิด</button>');
@@ -315,7 +315,7 @@ async function openBooking(item, { onBehalf = false, range } = {}) {
       <div class="field"><label>วันที่คืน</label><input type="date" id="ed" min="${TODAY()}"></div>
       <div class="field"><label>เวลาคืน</label><input type="time" id="et" value="${range?.endTime || '16:30'}" step="900"></div>
     </div>
-    <div class="field"><label>วัตถุประสงค์ / รายวิชา / สถานที่ใช้</label><textarea id="pp" rows="2"></textarea></div>
+    <div class="field"><label>รายละเอียดเพิ่มเติม</label><textarea id="pp" rows="2"></textarea></div>
     ${RULES_HTML}
     ${onBehalf ? '' : '<label class="check rules-accept"><input type="checkbox" id="acc"> ข้าพเจ้าได้อ่านและยอมรับระเบียบการยืม-คืนข้างต้น</label>'}`,
     `<button class="btn ghost" data-close>ยกเลิก</button><button class="btn" id="ok">${onBehalf ? 'ยืนยันการจองแทนผู้ใช้' : 'ยืนยันการจอง'}</button>`);
@@ -420,7 +420,7 @@ async function pageMyBookings() {
   if (digits(PROFILE.phone).length < 9) return needPhone('การจองของฉัน', 'ติดตามสถานะคำขอยืมและกำหนดคืน');
   const rows = await api('/api/bookings/mine?phone=' + encodeURIComponent(PROFILE.phone));
   view.innerHTML = `<div class="page-head"><div><h1>การจองของฉัน</h1><p>ติดตามสถานะคำขอยืมและกำหนดคืน · ${phoneNote()}</p></div><a class="btn" href="#/items" target="_self">+ จองหุ่นเพิ่ม</a></div>
-    <div class="card"><div class="table-wrap">${rows.length ? `<table><thead><tr><th></th><th>หุ่น/อุปกรณ์</th><th>วันที่ยืม</th><th>วันที่คืน</th><th>วัตถุประสงค์</th><th>สถานะ</th><th></th></tr></thead><tbody>
+    <div class="card"><div class="table-wrap">${rows.length ? `<table><thead><tr><th></th><th>หุ่น/อุปกรณ์</th><th>วันที่ยืม</th><th>วันที่คืน</th><th>รายละเอียดเพิ่มเติม</th><th>สถานะ</th><th></th></tr></thead><tbody>
     ${rows.map((b) => `<tr><td>${img(b.item_image, 'mini-thumb')}</td><td><b>${esc(b.item_code)}</b><div class="sub">${esc(b.item_name)}</div></td>
       <td>${fmtD(b.start_date)}<div class="sub">${b.start_time} น.</div></td><td>${fmtD(b.end_date)}<div class="sub">${b.end_time} น.</div>${b.status === 'borrowed' && b.end_date < TODAY() ? ' <span class="pill repair">เลยกำหนด</span>' : ''}</td>
       <td class="sub">${esc(b.purpose || '-')}<div>ผู้ยืม ${esc(b.borrower_name)}</div>${b.created_by ? `<div>จองโดย ${esc(b.created_by)}</div>` : ''}</td><td>${pill(BK, b.status)}</td>
@@ -474,7 +474,7 @@ function pageGuide() {
     ${sec(ic('bookings'), 'จองล่วงหน้า', [
       ['กดปุ่ม "จอง" ที่หุ่นที่ต้องการ', 'จะมีปฏิทินแสดงวันที่ถูกจองแล้ว (สีแดง)'],
       ['คลิกวันที่ยืม แล้วคลิกวันที่คืน', 'หรือเลือกจากช่องวันที่ด้านล่าง ระบบไม่ให้เลือกช่วงที่ชนกับการจองอื่น'],
-      ['กรอกชื่อ หน่วยงาน เบอร์โทร และวัตถุประสงค์ แล้วกด "ยืนยันการจอง"', 'ไม่ต้องเข้าสู่ระบบ การจองสำเร็จทันที ระบบจำข้อมูลผู้ยืมไว้ในเบราว์เซอร์นี้สำหรับครั้งต่อไป'],
+      ['กรอกชื่อ หน่วยงาน เบอร์โทร และรายละเอียดเพิ่มเติม (ถ้ามี) แล้วกด "ยืนยันการจอง"', 'ไม่ต้องเข้าสู่ระบบ การจองสำเร็จทันที ระบบจำข้อมูลผู้ยืมไว้ในเบราว์เซอร์นี้สำหรับครั้งต่อไป'],
       ['ติดตามที่เมนู "การจองของฉัน"', 'ค้นหาด้วยเบอร์โทรที่ใช้ตอนจอง ยกเลิกได้ระหว่างที่ยังไม่ได้รับของ']])}
     ${sec(ic('box'), 'รับและคืนหุ่น', [
       ['มารับหุ่นที่ศูนย์ CMEC ตามวันที่จอง', 'เจ้าหน้าที่จะบันทึกสถานะเป็น "กำลังยืม"'],
@@ -529,7 +529,7 @@ async function pageAdminBookings() {
   const tabs = [['approved', 'รอรับของ'], ['borrowed', 'กำลังยืม'], ['returned', 'คืนแล้ว'], ['all', 'ทั้งหมด']];
   view.innerHTML = `<div class="page-head"><div><h1>จัดการการจอง</h1><p>อนุมัติคำขอ บันทึกรับ-คืน และจองแทนผู้ยืม</p></div><button class="btn" id="behalf">+ จองแทนผู้ยืม</button></div>
     <div class="tabs">${tabs.map(([k, l]) => `<button data-t="${k}" class="${k === st ? 'active' : ''}">${l}</button>`).join('')}</div>
-    <div class="card"><div class="table-wrap">${rows.length ? `<table><thead><tr><th>#</th><th>หุ่น/อุปกรณ์</th><th>ผู้ยืม</th><th>ช่วงวันที่</th><th>วัตถุประสงค์</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody>
+    <div class="card"><div class="table-wrap">${rows.length ? `<table><thead><tr><th>#</th><th>หุ่น/อุปกรณ์</th><th>ผู้ยืม</th><th>ช่วงวันที่</th><th>รายละเอียดเพิ่มเติม</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody>
       ${rows.map((b) => `<tr><td class="sub">${b.id}</td><td><b>${esc(b.item_code)}</b><div class="sub">${esc(b.item_name)}</div></td>
         <td>${esc(b.borrower_name)}<div class="sub">${esc(b.department || '')} ${esc(b.phone || '')}</div></td>
         <td>${fmtD(b.start_date)} ${b.start_time} – ${fmtD(b.end_date)} ${b.end_time} น.${b.status === 'borrowed' && b.end_date < TODAY() ? '<div><span class="pill repair">เลยกำหนดคืน</span></div>' : ''}</td>
