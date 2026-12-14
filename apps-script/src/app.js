@@ -177,7 +177,8 @@ function renderNav() {
   const link = ([h, i, t, b]) => `<a href="${h}" target="_self" class="${location.hash.startsWith(h) ? 'active' : ''}">${i}<span>${t}</span>${b && BADGES[b] ? ` <span class="badge-n">${BADGES[b]}</span>` : ''}</a>`;
   // admins see their section first, above the borrower menu
   $('#nav').innerHTML = (ME.role === 'admin' ? '<div class="nav-label">ผู้ดูแลระบบ</div>' + NAV_ADMIN.map(link).join('') : '')
-    + '<div class="nav-label">เมนู</div>' + NAV_USER.map(link).join('');
+    + '<div class="nav-label">เมนู</div>'
+    + NAV_USER.filter(([h]) => !(ME.role === 'admin' && h === '#/report')).map(link).join(''); // admins handle repairs in "รายการแจ้งซ่อม"
 }
 async function refreshMe() {
   if (TOKEN) {
