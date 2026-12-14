@@ -15,7 +15,7 @@ let PROFILE = store.get('profile') || { name: '', department: '', phone: '' };
 let TOKEN = store.get('token') || '';
 const saveProfile = (p) => { PROFILE = { name: (p.name || '').trim(), department: (p.department || '').trim(), phone: (p.phone || '').trim() }; store.set('profile', PROFILE); };
 const digits = (s) => String(s || '').replace(/\D/g, '');
-const hasProfile = () => PROFILE.name && digits(PROFILE.phone).length >= 9;
+const hasProfile = () => PROFILE.name && digits(PROFILE.phone).length >= 4;
 
 // ---------- helpers ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -62,7 +62,7 @@ const readDept = (m) => { const v = $('#wDept', m).value; return v === OTHER_DEP
 const whoFields = (p = PROFILE, { phoneRequired = true } = {}) => `
   <div class="field-row"><div class="field"><label>ชื่อ-นามสกุล *</label><input id="wName" value="${esc(p.name)}" autocomplete="name"></div>
   <div class="field"><label>หน่วยงาน</label>${deptSelect(p.department)}</div></div>
-  <div class="field"><label>เบอร์โทรศัพท์มือถือ ${phoneRequired ? '* (ใช้ดูและยกเลิกการจองของคุณ)' : ''}</label><input id="wPhone" value="${esc(p.phone)}" inputmode="tel" autocomplete="tel" placeholder="เช่น 0812345678"></div>`;
+  <div class="field"><label>เบอร์โทรศัพท์ / เบอร์ภายใน ${phoneRequired ? '* (ใช้ดูและยกเลิกการจองของคุณ)' : ''}</label><input id="wPhone" value="${esc(p.phone)}" inputmode="tel" autocomplete="tel" placeholder="เช่น 0812345678 หรือ 2161"></div>`;
 const readWho = (m) => ({ name: $('#wName', m).value.trim(), department: readDept(m), phone: $('#wPhone', m).value.trim() });
 function toast(msg, type = '') {
   const t = document.createElement('div');
@@ -226,7 +226,7 @@ function editProfile(after) {
     '<button class="btn ghost" data-close>ยกเลิก</button><button class="btn" id="sv">บันทึก</button>');
   $('#sv', m).onclick = () => {
     const w = readWho(m);
-    if (!w.name || digits(w.phone).length < 9) return toast('กรุณากรอกชื่อและเบอร์โทรศัพท์มือถือ', 'err');
+    if (!w.name || digits(w.phone).length < 4) return toast('กรุณากรอกชื่อและเบอร์โทรศัพท์ / เบอร์ภายใน', 'err');
     saveProfile(w); m.remove(); refreshMe(); toast('บันทึกแล้ว', 'ok'); if (after) after(); else route();
   };
 }
@@ -420,12 +420,12 @@ async function pageItems() {
 function needPhone(title, sub) {
   view.innerHTML = `<div class="page-head"><div><h1>${title}</h1><p>${sub}</p></div></div>
     <div class="card" style="max-width:520px"><h2>ระบุเบอร์โทรที่ใช้ตอนจอง</h2>
-      <p style="color:var(--muted);margin-top:0">ระบบไม่ต้องเข้าสู่ระบบ — ใช้เบอร์โทรศัพท์มือถือค้นหารายการของคุณ</p>
-      <div class="field"><label>เบอร์โทรศัพท์มือถือ</label><input id="fp" inputmode="tel" placeholder="เช่น 0812345678" value="${esc(PROFILE.phone)}"></div>
+      <p style="color:var(--muted);margin-top:0">ระบบไม่ต้องเข้าสู่ระบบ — ใช้เบอร์โทรศัพท์ / เบอร์ภายในค้นหารายการของคุณ</p>
+      <div class="field"><label>เบอร์โทรศัพท์ / เบอร์ภายใน</label><input id="fp" inputmode="tel" placeholder="เช่น 0812345678 หรือ 2161" value="${esc(PROFILE.phone)}"></div>
       <button class="btn" id="fgo">${ic('search')} ค้นหา</button></div>`;
   const go = () => {
     const ph = $('#fp').value.trim();
-    if (digits(ph).length < 9) return toast('กรุณากรอกเบอร์โทรศัพท์มือถือให้ถูกต้อง', 'err');
+    if (digits(ph).length < 4) return toast('กรุณากรอกเบอร์โทรศัพท์ / เบอร์ภายในให้ถูกต้อง', 'err');
     saveProfile({ ...PROFILE, phone: ph }); refreshMe(); route();
   };
   $('#fgo').onclick = go;
@@ -435,7 +435,7 @@ const phoneNote = () => `<span style="color:var(--muted);font-size:.85rem">เ�
 const bindPhoneNote = () => { const a = $('#chPhone'); if (a) a.onclick = (e) => { e.preventDefault(); saveProfile({ ...PROFILE, phone: '' }); route(); }; };
 
 async function pageMyBookings() {
-  if (digits(PROFILE.phone).length < 9) return needPhone('การจองของฉัน', 'ติดตามสถานะคำขอยืมและกำหนดคืน');
+  if (digits(PROFILE.phone).length < 4) return needPhone('การจองของฉัน', 'ติดตามสถานะคำขอยืมและกำหนดคืน');
   const rows = await api('/api/bookings/mine?phone=' + encodeURIComponent(PROFILE.phone));
   view.innerHTML = `<div class="page-head"><div><h1>การจองของฉัน</h1><p>ติดตามสถานะคำขอยืมและกำหนดคืน · ${phoneNote()}</p></div><a class="btn" href="#/items" target="_self">+ จองหุ่นเพิ่ม</a></div>
     <div class="card"><div class="table-wrap">${rows.length ? `<table><thead><tr><th></th><th>หุ่น/อุปกรณ์</th><th>วันที่ยืม</th><th>วันที่คืน</th><th>รายละเอียดเพิ่มเติม</th><th>สถานะ</th><th></th></tr></thead><tbody>
@@ -452,7 +452,7 @@ async function pageMyBookings() {
 }
 
 async function pageReport() {
-  const hasPhone = digits(PROFILE.phone).length >= 9;
+  const hasPhone = digits(PROFILE.phone).length >= 4;
   const [items, mine] = await Promise.all([api('/api/items'), hasPhone ? api('/api/reports/mine?phone=' + encodeURIComponent(PROFILE.phone)) : []]);
   view.innerHTML = `<div class="page-head"><div><h1>แจ้งหุ่นเสีย / ขอซ่อม</h1><p>รายงานความผิดปกติของหุ่นหรืออุปกรณ์ส่งถึงผู้ดูแลระบบ</p></div></div>
     <div class="grid two-col">

@@ -241,7 +241,7 @@ function route_(req) {
   // ---- bookings ----
   if (method === 'GET' && path === '/api/bookings/mine') {
     const ph = digits_(q.phone);
-    if (ph.length < 9) return [];
+    if (ph.length < 4) return [];
     return withItems_(rows_('Bookings').filter((x) => digits_(x.phone) === ph))
       .sort((x, y) => (x.start_date < y.start_date ? 1 : x.start_date > y.start_date ? -1 : y.id - x.id));
   }
@@ -299,7 +299,7 @@ function route_(req) {
   }
   if (method === 'GET' && path === '/api/reports/mine') {
     const ph = digits_(q.phone);
-    if (ph.length < 9) return [];
+    if (ph.length < 4) return [];
     return withItems_(rows_('Reports').filter((x) => digits_(x.phone) === ph)).sort((x, y) => y.id - x.id);
   }
   if (method === 'GET' && path === '/api/admin/reports') {
@@ -383,7 +383,7 @@ function listItems_(q) {
 function borrower_(b, requirePhone) {
   const who = { name: str_(b.borrower_name || b.reporter_name), department: str_(b.department), phone: str_(b.phone) };
   if (!who.name) fail_('กรุณากรอกชื่อ-นามสกุล');
-  if (requirePhone && digits_(who.phone).length < 9) fail_('กรุณากรอกเบอร์โทรศัพท์มือถือให้ถูกต้อง (ใช้ค้นหาการจองของคุณ)');
+  if (requirePhone && digits_(who.phone).length < 4) fail_('กรุณากรอกเบอร์โทรศัพท์ / เบอร์ภายในให้ถูกต้อง (ใช้ค้นหาการจองของคุณ)');
   return who;
 }
 
