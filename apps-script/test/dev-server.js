@@ -50,6 +50,8 @@ const shim = `<script>
 function page() {
   const inc = (n) => fs.readFileSync(path.join(DIST, n + '.html'), 'utf8');
   return fs.readFileSync(path.join(DIST, 'Index.html'), 'utf8')
+    // Code.gs adds this via addMetaTag on real Google
+    .replace('<head>', '<head>\n<meta name="viewport" content="width=device-width, initial-scale=1">')
     .replace("<?!= include('Style'); ?>", inc('Style'))
     .replace("<?!= include('App'); ?>", shim + inc('App'))
     .replace(/<\? if \(logoUrl\) \{ \?>([\s\S]*?)<\? \} else \{ \?>[\s\S]*?<\? \} \?>/, '$1')
