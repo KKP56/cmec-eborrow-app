@@ -304,17 +304,6 @@ function calendarPicker(container, booked, onChange) {
   return { set(s, e2) { start = s; end = e2; if (s) { const d = new Date(s + 'T00:00'); cur = new Date(d.getFullYear(), d.getMonth(), 1); } draw(); } };
 }
 
-// Borrowing rules (from the notice at the CMEC counter), shown in the booking dialog.
-const RULES_HTML = `<div class="rules">
-  <b>ระเบียบยืม-คืนอุปกรณ์และหุ่นสำหรับ Simulator</b>
-  <ol>
-    <li>ก่อนรับหุ่น/อุปกรณ์ ตรวจนับจำนวนและตรวจสภาพของอุปกรณ์ให้เรียบร้อย</li>
-    <li>ในการยืมให้ส่งแบบฟอร์มที่เจ้าหน้าที่ศูนย์แพทย์ฯ ล่วงหน้า 7 วัน ยืมได้ไม่เกิน 2 วัน นับจากวันที่ยืมเป็นวันแรก</li>
-    <li>การคืนหุ่น/อุปกรณ์ ต้องอยู่ในสภาพเรียบร้อย ครบตามจำนวน กรณีชำรุดหรือสูญหาย ผู้ยืมต้องรับผิดชอบและต้องชำระค่าเสียหายตามจริงทั้งหมด</li>
-  </ol>
-  <p class="rules-warn">* หากคืนล่าช้าเกิน 2 วัน จะหักคะแนนประเมินเลื่อนขั้นเงินเดือนตามดุลยพินิจของผู้ประเมิน *</p>
-</div>`;
-
 async function openBooking(item, { onBehalf = false, range } = {}) {
   const booked = await api(`/api/items/${item.id}/bookings`);
   const m = modal(onBehalf ? 'จองหุ่นแทนผู้ยืม' : 'จองล่วงหน้า', `
@@ -333,23 +322,18 @@ async function openBooking(item, { onBehalf = false, range } = {}) {
       <div class="field"><label>วันที่คืน</label><input type="date" id="ed" min="${TODAY()}"></div>
       <div class="field"><label>เวลาคืน</label><input type="time" id="et" value="${range?.endTime || '16:30'}" step="900"></div>
     </div>
-    <div class="field"><label>รายละเอียดเพิ่มเติม</label><textarea id="pp" rows="2"></textarea></div>
-    ${RULES_HTML}
-    ${onBehalf ? '' : '<label class="check rules-accept"><input type="checkbox" id="acc"> ข้าพเจ้าได้อ่านและยอมรับระเบียบการยืม-คืนข้างต้น</label>'}`,
+    <div class="field"><label>รายละเอียดเพิ่มเติม</label><textarea id="pp" rows="2"></textarea></div>`,
     `<button class="btn ghost" data-close>ยกเลิก</button><button class="btn" id="ok">${onBehalf ? 'ยืนยันการจองแทนผู้ใช้' : 'ยืนยันการจอง'}</button>`);
   const cal = calendarPicker($('#cal', m), booked, (s, e) => { $('#sd', m).value = s; $('#ed', m).value = e; });
   const sync = () => cal.set($('#sd', m).value, $('#ed', m).value || $('#sd', m).value);
   $('#sd', m).onchange = sync; $('#ed', m).onchange = sync;
   if (range) { $('#sd', m).value = range.start; $('#ed', m).value = range.end; sync(); }
-  const acc = $('#acc', m);
-  if (acc) { $('#ok', m).disabled = true; acc.onchange = () => { $('#ok', m).disabled = !acc.checked; }; }
   $('#ok', m).onclick = async () => {
-    if (acc && !acc.checked) return;
     const who = readWho(m);
     const body = { item_id: item.id, borrower_name: who.name, department: who.department, phone: who.phone, start_date: $('#sd', m).value, end_date: $('#ed', m).value || $('#sd', m).value, start_time: $('#st', m).value, end_time: $('#et', m).value, purpose: $('#pp', m).value };
     $('#ok', m).disabled = true;
     const ok = await run(() => api(onBehalf ? '/api/admin/bookings' : '/api/bookings', { method: 'POST', body }), onBehalf ? 'จองแทนผู้ยืมเรียบร้อย' : 'จองสำเร็จ');
-    $('#ok', m).disabled = acc ? !acc.checked : false;
+    $('#ok', m).disabled = false;
     if (ok) {
       if (!onBehalf) { saveProfile(who); refreshMe(); }
       m.remove(); route();
