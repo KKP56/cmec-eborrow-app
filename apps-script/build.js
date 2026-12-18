@@ -50,12 +50,6 @@ html:has(.modal-bg), body:has(.modal-bg) { overflow: hidden; }
 .login-full .login-card h1 { margin: 0 0 6px; }
 .login-full .back { display: inline-block; margin-top: 26px; color: #fff; opacity: .85; font-size: .9rem; position: relative; z-index: 1; }
 .login-full .register .field-row { gap: 10px; }
-.rules { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: #fff8e6; border: 1px solid #f3d58a; font-size: .9rem; line-height: 1.55; }
-.rules ol { margin: 6px 0 0; padding-left: 20px; }
-.rules li { margin-bottom: 4px; }
-.rules-accept { white-space: normal; display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-weight: 600; cursor: pointer; }
-.rules-accept input { width: 18px; height: 18px; margin-top: 3px; flex: none; }
-.rules-warn { margin: 8px 0 0; color: #b42318; font-weight: 600; }
 `;
 write('Style.html', '<style>\n' + read(path.join(ROOT, 'public', 'css', 'style.css')) + extraCss + '</style>\n');
 write('App.html', '<script>\n' + read(path.join(SRC, 'app.js')) + '\n</script>\n');
