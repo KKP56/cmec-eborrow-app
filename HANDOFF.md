@@ -1,4 +1,4 @@
-# Handoff — CMEC E-Borrow App (อัปเดตล่าสุด 12 ธ.ค. 2569)
+# Handoff — CMEC E-Borrow App (อัปเดตล่าสุด 18 ธ.ค. 2569)
 
 ## เริ่มงานบนเครื่องอื่น (เช่น คอมที่บ้าน)
 1. ติดตั้ง Git, Node.js 22.5+, Claude Code
@@ -27,7 +27,7 @@
 ## เวอร์ชัน Google Sheets + Apps Script (ใช้งานจริงแล้ว 24 พ.ย. 2569)
 - ลิงก์ใช้งาน: https://script.google.com/macros/s/AKfycbxxcNv4g2z10U_3zJS3UgSo0sMbz8OeLqY4HCBXrbL-L0XsAUaHBZOkC1w7lls7YrI0wQ/exec
 - โปรเจกต์ Apps Script "Mecdical Chonburi" (ผูกกับ Google Sheet ที่เก็บข้อมูล) — Script ID `13VukLylhUSu0dmJu7Cf86TV8ImTqEMZD-jr1T0n_Hle0PuLr9XsQxGP_`
-- อัปเดตโค้ดจากเครื่องใหม่: `npm install` → `node apps-script/build.js --no-data` → สร้าง `apps-script/dist/.clasp.json` = `{"scriptId":"<Script ID>","rootDir":"."}` และ `.claspignore` (SeedData.gs) → `npx.cmd @google/clasp login` → `npx.cmd @google/clasp push --force` → `npx.cmd @google/clasp update-deployment AKfycbxxcNv4g2z10U_3zJS3UgSo0sMbz8OeLqY4HCBXrbL-L0XsAUaHBZOkC1w7lls7YrI0wQ`
+- อัปเดตโค้ดจากเครื่องใหม่: **ถ้ายังไม่เปิดระบบสมาชิก ต้อง `git checkout live-no-rules` ก่อน build (แก้บั๊กให้แก้ทั้ง branch นี้และ main) — build จาก main จะเอาระบบสมาชิกขึ้นไปด้วย** → `npm install` → `node apps-script/build.js --no-data` → สร้าง `apps-script/dist/.clasp.json` = `{"scriptId":"<Script ID>","rootDir":"."}` และ `.claspignore` (SeedData.gs) → `npx.cmd @google/clasp login` → `npx.cmd @google/clasp push --force` → `npx.cmd @google/clasp update-deployment AKfycbxxcNv4g2z10U_3zJS3UgSo0sMbz8OeLqY4HCBXrbL-L0XsAUaHBZOkC1w7lls7YrI0wQ`
 - (12 ธ.ค. 2569) Admin ลบหุ่นเกินในแอปแล้ว 5 ตัว (M013, M015, M018, M020, N003) — M016, M017 ยังอยู่ (116 ตัว); ไม่มีฟังก์ชัน removeExtraItems ในโค้ดแล้ว
 - (14 ธ.ค. 2569, deployment @15) สถิติ: Top 10 เป็นรายการพร้อมรูปหุ่น; ช่องเบอร์เป็น "เบอร์โทรศัพท์ / เบอร์ภายใน" รับ 4 หลักขึ้นไป (เบอร์ภายในที่ใช้ร่วมกันจะเห็นการจองของกันและกัน); Admin ไม่เห็นเมนู "แจ้งซ่อม" ของผู้ยืม; เมนูผู้ดูแลระบบอยู่เหนือเมนูผู้ยืม, จัดการหุ่นเป็นรายการแรก; หัวข้อช่องในหน้าต่างเป็นตัวหนาสีเข้ม; หน่วยงานเป็นรายการเลือก 19 หน่วยงาน (`DEPTS` ใน app.js) + "อื่นๆ (โปรดระบุ)"; ช่องวัตถุประสงค์เปลี่ยนชื่อเป็น "รายละเอียดเพิ่มเติม" (ไม่มีข้อความตัวอย่าง); หน้าต่าง (จอง ฯลฯ) ล็อกพื้นหลังไม่ให้เลื่อนตาม + หัวหน้าต่างไม่ถูกไอคอนปฏิทินบัง
 - งาน 12 ธ.ค. 2569 (deployment @6):
